@@ -1,7 +1,9 @@
 // Practice questions written for this app. None of them is copied from a past paper.
 //
 // TABLES  pairs of facts. The app turns each row into a question and takes the
-//         wrong options from other rows of the same table.
+//         wrong options from other rows of the same table. "claim" is the fact as
+//         a full sentence. "noBluff" marks tables where a swapped answer could
+//         still be partly true, so Bindu never bluffs with them.
 // ONE     single questions: [subject, question, right answer, [three wrong], why]
 // STATE   statement questions in the UPSC style: options stay in this order.
 
@@ -19,7 +21,7 @@ const TABLES = [
     ["the names of the states and union territories", "First Schedule"], ["the sharing of Rajya Sabha seats among states", "Fourth Schedule"],
     ["the administration of tribal areas in Assam, Meghalaya, Tripura and Mizoram", "Sixth Schedule"], ["the Union, State and Concurrent Lists", "Seventh Schedule"],
     ["the recognised languages", "Eighth Schedule"], ["the anti-defection law", "Tenth Schedule"], ["the powers of panchayats", "Eleventh Schedule"], ["the powers of municipalities", "Twelfth Schedule"]] },
-  { subject: "History", ask: k => `In which year did this happen: ${k}?`, why: (k, v) => `${k[0].toUpperCase() + k.slice(1)}: ${v}.`, near: true, rows: [
+  { subject: "History", ask: k => `In which year did this happen: ${k}?`, why: (k, v) => `${k[0].toUpperCase() + k.slice(1)}: ${v}.`, claim: (k, v) => `${k[0].toUpperCase() + k.slice(1)}${k.includes(",") ? "," : ""} ${/ (founded|hanged|signed)\b/.test(k) ? "" : "happened "}in ${v}.`, near: true, rows: [
     ["the Battle of Plassey", "1757"], ["the Battle of Buxar", "1764"], ["the Permanent Settlement of Bengal", "1793"], ["the first session of the Indian National Congress", "1885"],
     ["the Partition of Bengal by Curzon", "1905"], ["the founding of the Muslim League", "1906"], ["the Surat split of the Congress", "1907"], ["the Morley-Minto Reforms", "1909"],
     ["the Lucknow Pact", "1916"], ["the Champaran Satyagraha", "1917"], ["the Jallianwala Bagh massacre", "1919"], ["the Chauri Chaura incident", "1922"],
@@ -44,7 +46,7 @@ const TABLES = [
   { subject: "Science", ask: k => `What is the SI unit of ${k}?`, why: (k, v) => `The SI unit of ${k} is the ${v}.`, rows: [
     ["force", "newton"], ["pressure", "pascal"], ["energy", "joule"], ["power", "watt"], ["electrical resistance", "ohm"], ["capacitance", "farad"], ["frequency", "hertz"],
     ["magnetic flux", "weber"], ["electric charge", "coulomb"], ["radioactivity", "becquerel"], ["luminous intensity", "candela"]] },
-  { subject: "Science", ask: k => `A shortage of ${k} causes which disease?`, why: (k, v) => `A shortage of ${k} causes ${v}.`, rows: [
+  { subject: "Science", noBluff: true, ask: k => `A shortage of ${k} causes which disease?`, why: (k, v) => `A shortage of ${k} causes ${v}.`, rows: [
     ["vitamin A", "night blindness"], ["vitamin B1", "beriberi"], ["vitamin B3", "pellagra"], ["vitamin C", "scurvy"], ["vitamin D", "rickets"], ["iodine", "goitre"], ["iron", "anaemia"]] },
   { subject: "Science", ask: k => `What is the chemical name of ${k}?`, why: (k, v) => `${k[0].toUpperCase() + k.slice(1)} is ${v}.`, rows: [
     ["baking soda", "sodium bicarbonate"], ["quicklime", "calcium oxide"], ["slaked lime", "calcium hydroxide"], ["caustic soda", "sodium hydroxide"],
@@ -64,28 +66,28 @@ const TABLES = [
     ["the largest home of the one-horned rhino, and a World Heritage Site since 1985", "Kaziranga"], ["on the Bhutan border, and a tiger reserve on the Manas river", "Manas"],
     ["known for its feral horses, in the east of the state", "Dibru-Saikhowa"], ["on the Jia Bhoroli river in Sonitpur", "Nameri"],
     ["often called the mini Kaziranga", "Orang"], ["in Kokrajhar, made a national park in 2021", "Raimona"], ["a lowland rainforest in Dibrugarh and Tinsukia, made a national park in 2021", "Dehing Patkai"]] },
-  { subject: "Assam", ask: k => `In which year did this happen: ${k}?`, why: (k, v) => `${k[0].toUpperCase() + k.slice(1)}: ${v}.`, near: true, rows: [
+  { subject: "Assam", ask: k => `In which year did this happen: ${k}?`, why: (k, v) => `${k[0].toUpperCase() + k.slice(1)}: ${v}.`, claim: (k, v) => `${k[0].toUpperCase() + k.slice(1)}${k.includes(",") ? "," : ""} ${/ (founded|hanged|signed)\b/.test(k) ? "" : "happened "}in ${v}.`, near: true, rows: [
     ["Sukaphaa founded the Ahom kingdom", "1228"], ["the Battle of Saraighat", "1671"], ["the Treaty of Yandabo", "1826"], ["the first issue of Orunodoi", "1846"],
     ["Maniram Dewan was hanged", "1858"], ["the Phulaguri uprising", "1861"], ["the Patharughat uprising", "1894"], ["the release of Joymoti, the first Assamese film", "1935"],
     ["the Assam Accord was signed", "1985"]] },
-  { subject: "Assam", ask: k => `Who is this: ${k}?`, why: (k, v) => `${v}: ${k}.`, rows: [
+  { subject: "Assam", ask: k => `Who is this: ${k}?`, why: (k, v) => `${v}: ${k}.`, claim: (k, v) => `${v} was ${k}.`, rows: [
     ["the Ahom general who led the army at Saraighat", "Lachit Borphukan"], ["the saint who started Ekasarana Dharma and wrote Chihna Yatra", "Srimanta Sankardeva"],
     ["the disciple of Sankardeva who wrote the Naam Ghosa", "Madhavdeva"], ["the young freedom fighter shot at Gohpur in 1942", "Kanaklata Barua"],
     ["the first Chief Minister of Assam, given the Bharat Ratna in 1999", "Gopinath Bordoloi"], ["the singer given the Bharat Ratna in 2019", "Bhupen Hazarika"],
     ["the maker of the first Assamese film", "Jyoti Prasad Agarwala"], ["the poet who wrote O Mur Apunar Desh", "Lakshminath Bezbaroa"]] },
-  { subject: "Assam", ask: k => `Which place in Assam is known for ${k}?`, why: (k, v) => `${v} is known for ${k}.`, rows: [
+  { subject: "Assam", noBluff: true, ask: k => `Which place in Assam is known for ${k}?`, why: (k, v) => `${v} is known for ${k}.`, rows: [
     ["muga silk weaving", "Sualkuchi"], ["Asia's oldest working oil refinery", "Digboi"], ["the burial mounds of the Ahom kings", "Charaideo"], ["the satras on a large river island", "Majuli"],
     ["the Kamakhya temple", "Guwahati"], ["the Rang Ghar", "Sivasagar"], ["Agnigarh hill", "Tezpur"], ["the birthplace of Sankardeva", "Bordowa"]] },
 
-  { subject: "English", ask: k => `Choose the word closest in meaning to "${k}".`, why: (k, v) => `"${k}" means ${v}.`, rows: [
+  { subject: "English", noBluff: true, ask: k => `Choose the word closest in meaning to "${k}".`, why: (k, v) => `"${k}" means ${v}.`, rows: [
     ["abundant", "plentiful"], ["candid", "frank"], ["diligent", "hardworking"], ["ephemeral", "short-lived"], ["frugal", "thrifty"], ["lucid", "clear"], ["obsolete", "outdated"],
     ["reluctant", "unwilling"], ["tranquil", "calm"], ["arrogant", "haughty"], ["genuine", "authentic"], ["novice", "beginner"], ["superficial", "shallow"],
     ["verbose", "wordy"], ["adversity", "misfortune"], ["conceal", "hide"], ["feeble", "weak"], ["audacious", "daring"], ["enormous", "huge"], ["commence", "begin"], ["mitigate", "lessen"]] },
-  { subject: "English", ask: k => `Choose the word opposite in meaning to "${k}".`, why: (k, v) => `The opposite of "${k}" is "${v}".`, rows: [
+  { subject: "English", noBluff: true, ask: k => `Choose the word opposite in meaning to "${k}".`, why: (k, v) => `The opposite of "${k}" is "${v}".`, rows: [
     ["abundant", "scarce"], ["benevolent", "cruel"], ["ephemeral", "permanent"], ["hostile", "amicable"], ["lucid", "obscure"], ["prudent", "reckless"], ["reluctant", "eager"],
     ["vivid", "dull"], ["arrogant", "humble"], ["concise", "lengthy"], ["enormous", "tiny"], ["genuine", "fake"], ["novice", "expert"], ["rigid", "flexible"], ["superficial", "profound"],
     ["weary", "refreshed"], ["conceal", "reveal"], ["feeble", "strong"], ["commence", "conclude"], ["opaque", "transparent"]] },
-  { subject: "English", ask: k => `Choose one word for: ${k}.`, why: (k, v) => `${v[0].toUpperCase() + v.slice(1)}: ${k}.`, rows: [
+  { subject: "English", ask: k => `Choose one word for: ${k}.`, why: (k, v) => `${v[0].toUpperCase() + v.slice(1)}: ${k}.`, claim: (k, v) => `The word for ${k} is "${v}".`, rows: [
     ["a person who loves books", "bibliophile"], ["a person who hates mankind", "misanthrope"], ["government by a small group", "oligarchy"], ["the killing of a king", "regicide"],
     ["a person who speaks many languages", "polyglot"], ["the study of birds", "ornithology"], ["the study of insects", "entomology"], ["the fear of heights", "acrophobia"],
     ["the fear of closed spaces", "claustrophobia"], ["something that cannot be avoided", "inevitable"], ["writing that cannot be read", "illegible"], ["a person who does not believe in God", "atheist"],
