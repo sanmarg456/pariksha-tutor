@@ -182,7 +182,6 @@ main.wide-page { max-width: none; padding: 0; display: flex; flex-direction: col
 .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .stage { flex: 1 0 auto; background: var(--stage) radial-gradient(circle, transparent 15px, var(--print) 15.5px 17px, transparent 17.5px) 0 0 / 58px 58px; padding: clamp(18px, 3.4vw, 44px) var(--gap) clamp(28px, 4vw, 56px); }
 .in { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 36%) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: start; }
-.home .in { align-items: center; }
 .pal { position: sticky; top: 76px; display: grid; justify-items: center; }
 .poke { background: none; border: 0; padding: 0; width: 100%; max-width: 380px; cursor: pointer; display: block; }
 .bindu { display: block; width: 100%; height: auto; overflow: visible; }
