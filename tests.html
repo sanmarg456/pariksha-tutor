@@ -155,6 +155,30 @@ test("Dates are real, in the right order, and every one has a source", () => {
   for (const d of DATES.filter(x => x.kind === "close")) { const o = DATES.find(x => x.kind === "open" && x.exam === d.exam); must(!o || o.date < d.date, d.id); }
   return `${DATES.length} dates`;
 });
+test("Bluffs: every true one is a real fact, and every false one is not", () => {
+  const facts = new Set(), say = (t, k, v) => (t.claim || t.why)(k, v); let lies = 0;
+  for (const t of TABLES) for (const [k, v] of t.rows) facts.add(say(t, k, v));
+  for (let i = 0; i < 600; i++) {
+    const set = Make.bluffs(i % 2 ? Make.GK : ["Assam", "English", "Banking"], 5);
+    must(set.length === 5 && new Set(set.map(q => q.full.q)).size === 5, "not five different ones");
+    must(set.some(q => q.a === 0) && set.some(q => q.a === 1), "all true or all false");
+    for (const q of set) { must(facts.has(q.q) === (q.a === 0), q.q); must(q.a === 0 || facts.has(q.why), "wrong correction: " + q.why); must(!/undefined|NaN/.test(q.q + q.why), q.q); shape(q.full, "bluff"); lies += q.a; }
+  }
+  return `3,000 statements, ${lies} of them false`;
+});
+test("Lessons: three questions that the lesson has just answered", () => {
+  const facts = new Set(TABLES.flatMap(t => t.rows.map(r => (t.claim || t.why)(...r)))); let worked = 0;
+  for (let i = 0; i < 600; i++) {
+    const l = Make.lesson(i % 2 ? ["Maths", "Reasoning"] : [...Make.GK.filter(s => s !== "Economy"), "Assam", "English", "Banking"]);
+    must(l.qs.length === 3 && l.qs.every(Boolean), "not three questions"); l.qs.forEach(q => shape(q, "lesson"));
+    if (l.worked) { shape(l.worked, "example"); worked++; } else must(l.facts.length === 3 && l.facts.every(f => facts.has(f)) && l.qs.every(q => l.facts.some(f => f.toLowerCase().includes(q.o[q.a].toLowerCase()))), JSON.stringify(l));
+  }
+  return `600 lessons, ${worked} with a worked example`;
+});
+test("One extra question on a weak subject, and none for a subject the app does not know", () => {
+  for (const s of ["Polity", "Economy", "Maths", "English", "Assam"]) shape(Make.one(s), s);
+  must(Make.one("Monsoon") === null, "should be null");
+});
 test("The tutor's question reader takes good questions and drops bad ones", () => {
   const good = { q: "Q", o: ["a", "b", "c", "d"], a: 1, why: "w" };
   must(Tutor.readQuestions("Here:\n" + JSON.stringify([good, { ...good, o: ["a", "a", "b", "c"] }, { ...good, a: 7 }, { q: 1 }]) + "\nDone", "T").length === 1, "wrong count");

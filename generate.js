@@ -294,6 +294,35 @@ const Make = (() => {
     Assam: () => [...facts("Assam"), ...STATE.filter(q => q[0] === "Assam").map(q => () => statement(q))],
     Banking: () => [...facts("Banking"), ...facts("Economy")]
   };
+  /* ---------- games with Bindu ---------- */
+  const claim = (t, k, v) => (t.claim || t.why)(k, v);
+  // True facts, and facts with another row's answer swapped in.
+  function bluffs(subjects, n) {
+    const out = [], seen = new Set(), honest = shuffle(Array.from({ length: n }, (_, i) => (i < 2 ? true : i < 4 ? false : Math.random() < .5)));
+    for (let tries = 0; out.length < n && tries < 500; tries++) {
+      const s = pick(subjects), tables = TABLES.filter(t => t.subject === s && !t.noBluff);
+      if (!tables.length) continue;
+      const t = pick(tables), row = pick(t.rows), id = t.ask(row[0]);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const others = t.rows.filter(r => r[1] !== row[1]), lie = t.near ? pick(others.sort((a, b) => Math.abs(a[1] - row[1]) - Math.abs(b[1] - row[1])).slice(0, 4)) : pick(others);
+      const ok = honest[out.length], truth = claim(t, row[0], row[1]);
+      out.push({ s, q: ok ? truth : claim(t, row[0], lie[1]), o: ["True", "Bluff"], a: ok ? 0 : 1, why: ok ? "" : truth, full: fromTable(t, row) });
+    }
+    return out;
+  }
+  // Three facts to learn and then recall. For maths and reasoning, one worked example and three to try.
+  function lesson(names) {
+    const name = pick(names), kinds = { Maths: maths, Reasoning: reasoning }[name];
+    if (kinds) {
+      const make = pick(Object.values(kinds)), got = take([make], 4, new Set());
+      return got.length === 4 ? { worked: got[0], qs: got.slice(1) } : lesson(names);
+    }
+    const t = pick(TABLES.filter(t => t.subject === name && t.rows.length > 4)), rows = shuffle(t.rows).slice(0, 3);
+    return { facts: rows.map(r => claim(t, r[0], r[1])), qs: shuffle(rows).map(r => fromTable(t, r)) };
+  }
+  const one = subject => { const list = sources[subject] ? sources[subject]() : facts(subject); return list.length ? take(list, 1, new Set())[0] : null; };
+
   // plan: [[source name, how many, section name]]
   function set(plan) {
     const seen = new Set(), qs = [], sections = [];
@@ -307,5 +336,5 @@ const Make = (() => {
     for (const s of sections) qs.splice(s.from, s.to - s.from, ...shuffle(qs.slice(s.from, s.to)));
     return { qs, sections };
   }
-  return { set, topics: Object.keys(sources), sources, maths, reasoning, facts, statement, relation, holds };
+  return { set, bluffs, lesson, one, GK, topics: Object.keys(sources), sources, maths, reasoning, facts, statement, relation, holds };
 })();

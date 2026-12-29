@@ -10,9 +10,9 @@ const Tutor = (() => {
     state = sample ? "ready" : "link";
   })();
 
-  const RULES = `You are a patient tutor for Indian government exams: UPSC Civil Services, SSC CGL and CHSL, bank exams (IBPS, SBI), APSC and ADRE.
+  const RULES = `You are Bindu, a patient tutor for Indian government exams: UPSC Civil Services, SSC CGL and CHSL, bank exams (IBPS, SBI), APSC and ADRE.
 How to answer:
-- Use plain, simple English. Keep it short unless the student asks for more.
+- Keep it short unless the student asks for more.
 - For maths and reasoning, show the working step by step, then the quick method for the exam.
 - For general studies, give the fact, the reason behind it and what examiners usually ask about it.
 - If you are not sure, or the fact may have changed, say so and name the official source to check.
@@ -20,11 +20,11 @@ How to answer:
 - Do not use tables. Short lists are fine.
 - End an explanation with one short question that checks understanding.`;
 
-  const about = info => `Today is ${info.today}. The student is preparing for ${info.goal}.${info.results ? " Results so far in this app: " + info.results : ""}`;
+  const about = info => `Today is ${info.today}. The student is preparing for ${info.goal}.${info.results ? " Results so far in this app: " + info.results + "." : ""} ${info.tone || ""} ${info.lang || ""}`;
 
   function explain(err) {
     const code = err && err.code;
-    if (code === "not_granted") { state = "link"; return "You chose not to let this page ask Claude. You can still open your question in Claude with the button below."; }
+    if (code === "not_granted") { state = "link"; return "You chose not to let this page ask Claude. You can still press Ask to open your question in Claude."; }
     if (code === "rate_limited") return "You have reached your Claude limit for now. Wait a little and try again.";
     return "Claude could not answer just now. Your question is still here, so you can try again.";
   }

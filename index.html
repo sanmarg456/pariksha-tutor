@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Pariksha tutor</title>
-<meta name="claude:search" content="A study app for Indian government exams: UPSC Civil Services, SSC CGL and CHSL, banking, APSC and ADRE. It tracks form and exam dates, scores 16 official past papers from UPSC and APSC with the official answer keys, runs timed mock tests with negative marking, and has a tutor that uses Claude.">
-<meta name="description" content="Exam and form dates, 16 official past papers scored with the official keys, timed mock tests and an AI tutor for UPSC, SSC, banking, APSC and ADRE.">
+<meta name="claude:search" content="A tutor for Indian government exams (UPSC, SSC, banking, APSC, ADRE) led by Bindu, a filled-in answer bubble with a face on a pink answer sheet. Bindu quizzes you, bluffs, teaches facts and methods, and answers questions with Claude. The app also has form and exam dates, 16 official past papers scored with the official keys, and timed mock tests.">
+<meta name="description" content="Bindu, an AI tutor for UPSC, SSC, banking, APSC and ADRE. Quizzes, bluffs and short lessons, with exam dates, official past papers and mock tests.">
 <meta property="og:title" content="Pariksha tutor">
-<meta property="og:description" content="Dates, past papers, mock tests and an AI tutor for Indian government exams.">
+<meta property="og:description" content="Meet Bindu, the answer bubble that quizzes you for Indian government exams.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,12 +16,12 @@
 <body>
 <a class="skip" href="#view" data-do="skip">Skip to the page</a>
 <header class="top">
-  <a class="name" href="#dates">Pariksha tutor</a>
+  <a class="name" href="#tutor">Pariksha tutor</a>
   <nav class="tabs" aria-label="Main">
     <a href="#dates">Dates</a>
     <a href="#papers">Papers</a>
+    <a href="#tutor" class="mid"><span id="face"></span>Tutor</a>
     <a href="#mocks">Mocks</a>
-    <a href="#tutor">Tutor</a>
     <a href="#progress">Progress</a>
   </nav>
 </header>
@@ -39,6 +39,7 @@
 <script src="generate.js"></script>
 <script src="score.js"></script>
 <script src="tutor.js"></script>
+<script src="bindu.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
