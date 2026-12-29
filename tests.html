@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pariksha tutor tests</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px}li{margin:4px 0}.bad{color:#a02020;font-weight:600}</style>
+</head>
+<body>
+<h1>Tests</h1>
+<p id="sum">Running…</p>
+<ol id="list"></ol>
+<script src="data/exams.js"></script>
+<script src="data/papers.js"></script>
+<script src="data/keys.js"></script>
+<script src="data/questions.js"></script>
+<script src="generate.js"></script>
+<script src="score.js"></script>
+<script src="tutor.js"></script>
+<script>
+const results = [];
+const q0fixed = ["syllogism", "inequality"]; // these keep their options in a fixed order
+function test(name, fn) {
+  let note = "", ok = true;
+  try { note = fn() || ""; } catch (e) { ok = false; note = e.message; }
+  results.push({ name, ok, note });
+}
+const must = (x, why) => { if (!x) throw new Error(why); };
+const nums = t => (t.replace(/(\d),(?=\d)/g, "$1").match(/\d+(\.\d+)?/g) || []).map(Number);
+const one = t => nums(t)[0];
+
+function shape(q, where) {
+  must(q.o.length === 4 && new Set(q.o).size === 4, `${where}: options are not four different ones: ${JSON.stringify(q)}`);
+  must(q.a >= 0 && q.a < 4, `${where}: no right answer: ${JSON.stringify(q)}`);
+  must(!/undefined|NaN|null|Infinity/.test(JSON.stringify(q)), `${where}: broken text: ${JSON.stringify(q)}`);
+  must(q.q && q.why, `${where}: missing text`);
+}
+
+test("Every written question has four different options and one answer", () => {
+  let n = 0;
+  for (const s of ["Polity", "History", "Geography", "Economy", "Science", "Culture", "World", "Banking", "English", "Assam"]) for (const f of Make.facts(s)) { shape(f(), s); n++; }
+  for (const q of STATE) { shape(Make.statement(q), q[1]); n++; }
+  return `${n} questions`;
+});
+test("No written question appears twice", () => {
+  const seen = new Set();
+  for (const q of [...ONE.map(x => x[1] + x[2]), ...STATE.map(x => x[1] + x[2])]) { must(!seen.has(q), "Twice: " + q); seen.add(q); }
+});
+for (const [group, name] of [[Make.maths, "maths"], [Make.reasoning, "reasoning"]]) for (const kind of Object.keys(group)) test(`Generated ${name}, ${kind}: 1,500 questions are well formed`, () => {
+  let made = 0; const spot = [0, 0, 0, 0];
+  for (let i = 0; i < 1500; i++) { const q = group[kind](); if (!q) continue; shape(q, kind); made++; spot[q.a]++; }
+  must(made > 900, `only ${made} were made`);
+  if (!q0fixed.includes(kind)) must(Math.min(...spot) > made / 6, `right answers are not spread out: ${spot}`);
+  return `${made} made`;
+});
+
+// Solve the question again from its text, by a different route, and compare.
+const SOLVE = {
+  profit: (q, n) => Math.abs(n[1] - n[0]) / n[0] * 100,
+  discount: (q, n) => n[0] * (1 - n[1] / 100) * (1 - n[2] / 100),
+  simpleInterest: (q, n) => n[0] * n[1] / 100 * n[2],
+  compoundInterest: (q, n) => { let a = n[0]; for (let y = 0; y < 2; y++) a += a * n[1] / 100; return a - n[0]; },
+  work: (q, n) => 1 / (1 / n[0] + 1 / n[1]),
+  speed: (q, n) => n[0] / n[1] - n[0] / n[2],
+  train: (q, n) => (n[0] + n[2]) / (n[1] * 1000 / 3600),
+  average: (q, n) => n[2] * (n[0] + 1) - n[0] * n[1],
+  ratio: (q, n) => n[0] * Math.max(n[1], n[2], n[3]) / (n[1] + n[2] + n[3]),
+  hcfLcm: (q, n) => n[0] * n[1] / n[2],
+  ages: (q, n) => { const k = +q.q.match(/(\d) times/)[1]; for (let s = n[1]; s < 80; s++) if (Math.abs((n[0] - s - n[1]) - k * (s - n[1])) < 1e-9) return s; },
+  boats: (q, n) => (n[0] - n[1]) / 2,
+  area: (q, n) => { for (let k = 1; k < 200; k++) if (2 * k * (n[0] + n[1]) === n[2]) return n[0] * k * n[1] * k; },
+  mixture: (q, n) => { const water = n[0] * n[2] / (n[1] + n[2]), milk = n[0] - water; return milk - water; },
+  simplify: (q, n) => n[0] / 100 * n[1] + n[2] ** 2,
+  ranking: (q, n) => (/How many students/.test(q.q) ? n[0] + n[1] - 1 : n[0] - n[1] + 1),
+  clock: (q, n) => { const [, h, m] = q.q.match(/(\d+):(\d+)/).map(Number), hour = (h % 12) * 30 + m * 0.5, min = m * 6, d = Math.abs(hour - min); return Math.min(d, 360 - d); }
+};
+for (const [kind, solve] of Object.entries(SOLVE)) test(`Solved again another way: ${kind}`, () => {
+  const make = Make.maths[kind] || Make.reasoning[kind]; let n = 0;
+  for (let i = 0; i < 400; i++) {
+    const q = make(); if (!q) continue;
+    const mine = solve(q, nums(q.q)), given = one(q.o[q.a]);
+    must(Math.abs(mine - given) < 1e-6, `${q.q} The app says ${given}, the check says ${mine}`); n++;
+  }
+  return `${n} checked`;
+});
+test("Solved again another way: percent", () => {
+  for (let i = 0; i < 400; i++) { const q = Make.maths.percent(), n = nums(q.q), end = 100 * (1 + n[0] / 100) * (1 - n[1] / 100) - 100, t = q.o[q.a]; must(t === "No change" ? Math.abs(end) < 1e-9 : Math.abs(end - one(t) * (/increase/.test(t) ? 1 : -1)) < 1e-9, q.q); }
+});
+test("Solved again another way: probability", () => {
+  for (let i = 0; i < 400; i++) { const q = Make.maths.probability(); if (!q) continue; const n = nums(q.q), v = q.o.map(o => { const [a, b] = o.split("/").map(Number); return a / b; }); must(Math.abs(v[q.a] - n[0] / (n[0] + n[1])) < 1e-9 && new Set(v.map(x => x.toFixed(9))).size === 4, JSON.stringify(q)); }
+});
+test("Solved again another way: seating, by trying all 120 orders", () => {
+  const perms = a => (a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(p => [x, ...p])));
+  const spot = { "at the left end": 0, "second from the left": 1, "in the middle": 2, "second from the right": 3, "at the right end": 4 }; let n = 0;
+  for (let i = 0; i < 300; i++) {
+    const q = Make.reasoning.seating(); if (!q) continue;
+    const parts = q.q.split(". ").slice(1), asked = q.q.match(/Who sits (.*)\?/)[1], people = new Set([...q.q.matchAll(/\b(Anu|Bhaben|Chitra|Deep|Esha|Farhan|Gita|Hari|Ila|Jatin)\b/g)].map(m => m[1]));
+    for (const o of q.o) people.add(o);
+    const all = [...people]; must(all.length === 5, `names: ${all}`);
+    const ok = perms(all).filter(p => parts.every(c => {
+      let m;
+      if (/^Who sits/.test(c)) return true;
+      if ((m = c.match(/^(\w+) sits just to the left of (\w+)/))) return p.indexOf(m[1]) + 1 === p.indexOf(m[2]);
+      if ((m = c.match(/^Exactly (\w+) (?:person|people) sits? between (\w+) and (\w+)/))) return Math.abs(p.indexOf(m[2]) - p.indexOf(m[3])) === { one: 2, two: 3, three: 4 }[m[1]];
+      if ((m = c.match(/^(\w+) sits (.*?)\.?$/))) return p[spot[m[2]]] === m[1];
+      throw new Error("Unknown clue: " + c);
+    }));
+    must(ok.length === 1, `${ok.length} orders fit: ${q.q}`); must(ok[0][spot[asked]] === q.o[q.a], q.q); n++;
+  }
+  return `${n} puzzles, each with exactly one order`;
+});
+test("Solved again another way: inequality, by trying all values", () => {
+  const cmp = { ">": (a, b) => a > b, "≥": (a, b) => a >= b, "=": (a, b) => a === b, "<": (a, b) => a < b, "≤": (a, b) => a <= b }; let n = 0;
+  for (let i = 0; i < 150; i++) {
+    const q = Make.reasoning.inequality(); if (!q) continue;
+    const parts = q.q.match(/true: (.*?)\. Which/)[1].split(" "), names = parts.filter((_, k) => k % 2 === 0), ops = parts.filter((_, k) => k % 2);
+    const holds = q.st.map(s => { const [x, op, y] = s.replace(/^I+\. /, "").split(" "); let always = true;
+      for (let c = 0; c < 5 ** 5 && always; c++) { const v = [0, 1, 2, 3, 4].map(k => Math.floor(c / 5 ** k) % 5); if (ops.every((o, k) => cmp[o](v[k], v[k + 1])) && !cmp[op](v[names.indexOf(x)], v[names.indexOf(y)])) always = false; } return always; });
+    must(q.a === (holds[0] && holds[1] ? 2 : holds[0] ? 0 : holds[1] ? 1 : 3), JSON.stringify(q)); n++;
+  }
+  return `${n} checked`;
+});
+test("Solved again another way: direction, calendar and coding", () => {
+  const step = { north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0] };
+  for (let i = 0; i < 500; i++) {
+    let q = Make.reasoning.direction(), m = q.q.match(/(\d+) km (\w+), turns (\w+) and walks (\d+)/), [dx, dy] = step[m[2]], [ex, ey] = m[3] === "right" ? [dy, -dx] : [-dy, dx], x = dx * m[1] + ex * m[4], y = dy * m[1] + ey * m[4];
+    must(/How far/.test(q.q) ? one(q.o[q.a]) === Math.hypot(x, y) : q.o[q.a] === `${y > 0 ? "North" : "South"}-${x > 0 ? "east" : "west"}`, q.q);
+    q = Make.reasoning.calendar(); const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], from = names.indexOf(q.q.match(/is (\w+)\./)[1]), d = new Date(2023, 0, 1 + from + nums(q.q)[0]);
+    must(names[d.getDay()] === q.o[q.a], q.q);
+    q = Make.reasoning.coding(); const w = q.q.match(/[A-Z]{5}/g), k = w[1].charCodeAt(0) - w[0].charCodeAt(0);
+    must([...w[2]].every((c, j) => (q.o[q.a].charCodeAt(j) - c.charCodeAt(0) - k + 260) % 26 === 0), q.q);
+  }
+});
+test("Full mock tests have the right number of questions and no repeats", () => {
+  for (const plan of [[["Reasoning", 25, "a"], ["General knowledge", 25, "b"], ["Maths", 25, "c"], ["English", 25, "d"]], [["English", 30, "a"], ["Maths", 35, "b"], ["Reasoning", 35, "c"]], [["Statements", 18, "a"], ["General knowledge", 7, "a"]], [["Assam", 17, "a"], ["General knowledge", 18, "a"], ["Statements", 15, "a"]]]) for (let i = 0; i < 40; i++) {
+    const { qs, sections } = Make.set(plan), want = plan.reduce((n, p) => n + p[1], 0);
+    must(qs.length === want, `${qs.length} of ${want}`); must(new Set(qs.map(q => q.q + q.st)).size === want, "a repeat"); must(sections[sections.length - 1].to === want, "sections do not add up");
+  }
+});
+test("Scoring: UPSC cuts one-third and leaves out dropped questions", () => {
+  const s = scoreRun({ n: 5, key: "ABCDX", ans: [0, 1, 0, -1, 2], marks: 2, cut: 1 / 3 });
+  must(s.right === 2 && s.wrong === 1 && s.blank === 1 && s.dropped === 1 && s.max === 8 && s.marks === 3.33 && s.lost === 0.67, JSON.stringify(s));
+});
+test("Scoring: APSC cuts one-fourth and gives grace marks", () => {
+  const s = scoreRun({ n: 5, key: "ABCDX", ans: [0, 1, 0, -1, -1], marks: 2, cut: 1 / 4, grace: true });
+  must(s.max === 10 && s.marks === 5.5 && s.lost === 0.5, JSON.stringify(s));
+});
+test("Scoring: a perfect sheet gets full marks on all 16 papers", () => {
+  for (const p of PAPERS) { const k = KEYS[p.id]; must(k && k.length === p.n, p.id); const s = scoreRun({ n: p.n, key: k, ans: [...k].map(c => "ABCD".indexOf(c)), marks: p.marks, cut: p.cut, grace: p.g === "assam" }); must(s.marks === s.max && s.wrong === 0 && s.blank === 0, p.id); }
+  must(PAPERS.length === 16, "not 16 papers"); return "16 papers, 1,440 answers";
+});
+test("Dates are real, in the right order, and every one has a source", () => {
+  const ids = new Set();
+  for (const d of DATES) { const t = new Date(d.date + "T00:00:00"); must(!isNaN(t) && (!d.end || d.end > d.date) && /^https:/.test(d.src) && !ids.has(d.id) && GROUPS.some(g => g.id === d.g), d.id); ids.add(d.id); }
+  for (const d of DATES.filter(x => x.kind === "close")) { const o = DATES.find(x => x.kind === "open" && x.exam === d.exam); must(!o || o.date < d.date, d.id); }
+  return `${DATES.length} dates`;
+});
+test("The tutor's question reader takes good questions and drops bad ones", () => {
+  const good = { q: "Q", o: ["a", "b", "c", "d"], a: 1, why: "w" };
+  must(Tutor.readQuestions("Here:\n" + JSON.stringify([good, { ...good, o: ["a", "a", "b", "c"] }, { ...good, a: 7 }, { q: 1 }]) + "\nDone", "T").length === 1, "wrong count");
+  must(Tutor.readQuestions("no json", "T").length === 0 && Tutor.readQuestions("[broken", "T").length === 0, "should be empty");
+});
+
+document.getElementById("list").innerHTML = results.map(r => `<li class="${r.ok ? "" : "bad"}"></li>`).join("");
+document.querySelectorAll("li").forEach((li, i) => { const r = results[i]; li.textContent = `${r.ok ? "Pass" : "FAIL"}: ${r.name}${r.note ? ` (${r.note})` : ""}`; });
+document.getElementById("sum").textContent = `${results.filter(r => r.ok).length} of ${results.length} tests passed.`;
+</script>
+</body>
+</html>

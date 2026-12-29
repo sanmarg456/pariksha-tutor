@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pariksha tutor</title>
+<meta name="claude:search" content="A study app for Indian government exams: UPSC Civil Services, SSC CGL and CHSL, banking, APSC and ADRE. It tracks form and exam dates, scores 16 official past papers from UPSC and APSC with the official answer keys, runs timed mock tests with negative marking, and has a tutor that uses Claude.">
+<meta name="description" content="Exam and form dates, 16 official past papers scored with the official keys, timed mock tests and an AI tutor for UPSC, SSC, banking, APSC and ADRE.">
+<meta property="og:title" content="Pariksha tutor">
+<meta property="og:description" content="Dates, past papers, mock tests and an AI tutor for Indian government exams.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#view" data-do="skip">Skip to the page</a>
+<header class="top">
+  <a class="name" href="#dates">Pariksha tutor</a>
+  <nav class="tabs" aria-label="Main">
+    <a href="#dates">Dates</a>
+    <a href="#papers">Papers</a>
+    <a href="#mocks">Mocks</a>
+    <a href="#tutor">Tutor</a>
+    <a href="#progress">Progress</a>
+  </nav>
+</header>
+<div id="running" hidden></div>
+<main id="view" tabindex="-1"><p class="soft">Loading. This page needs JavaScript.</p></main>
+<footer class="foot">
+  <p>Made by Sanmarg Borkakoti with Claude. Not linked to UPSC, SSC, IBPS, SBI, APSC or the Government of Assam. Always check dates and answers on the official site.</p>
+  <p id="saved">Your answers and results are saved only in this browser.</p>
+</footer>
+<dialog id="ask"><p id="ask-text"></p><div class="row"><button class="btn" id="ask-yes"></button><button class="btn line" id="ask-no">Cancel</button></div></dialog>
+<script src="data/exams.js"></script>
+<script src="data/papers.js"></script>
+<script src="data/keys.js"></script>
+<script src="data/questions.js"></script>
+<script src="generate.js"></script>
+<script src="score.js"></script>
+<script src="tutor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
