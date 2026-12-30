@@ -15,6 +15,7 @@
 <script src="data/keys.js"></script>
 <script src="data/questions.js"></script>
 <script src="generate.js"></script>
+<script src="path.js"></script>
 <script src="score.js"></script>
 <script src="tutor.js"></script>
 <script>
@@ -174,6 +175,48 @@ test("Lessons: three questions that the lesson has just answered", () => {
     if (l.worked) { shape(l.worked, "example"); worked++; } else must(l.facts.length === 3 && l.facts.every(f => facts.has(f)) && l.qs.every(q => l.facts.some(f => f.toLowerCase().includes(q.o[q.a].toLowerCase()))), JSON.stringify(l));
   }
   return `600 lessons, ${worked} with a worked example`;
+});
+const NODES = Object.values(Path.UNITS).flatMap(u => u.nodes.map(n => ({ u, n })));
+const textOf = q => q.q + (q.st || "");
+test("The path: every exam has units, every circle has its own id, and every unit ends in a test", () => {
+  must(new Set(NODES.map(x => x.n.id)).size === NODES.length, "an id is used twice");
+  const used = new Set();
+  for (const g of Object.keys(Path.GOALS)) { const us = Path.forGoal(g); must(us.every(Boolean) && new Set(us).size === us.length, g + ": a unit is missing or repeated"); us.forEach(u => used.add(u.id)); }
+  for (const u of Object.values(Path.UNITS)) { must(used.has(u.id), u.id + " is on no path"); must(u.ink && u.nodes.length >= 4 && u.nodes[u.nodes.length - 1].type === "test", u.id); }
+  for (const { u, n } of NODES) { const f = Path.find(n.id); must(f && f.u === u && f.n === n, "cannot find " + n.id); must(n.name && !/undefined/.test(n.name), "no name: " + n.id); }
+  return `${Object.keys(Path.UNITS).length} units, ${NODES.length} circles`;
+});
+test("The path: every fact and every question maker is in some lesson", () => {
+  const seen = new Set();
+  for (let i = 0; i < 12; i++) for (const { n } of NODES) if (n.type === "lesson") for (const it of n.build()) { if (it.facts) it.facts.forEach(f => seen.add(f)); else if (it.q) seen.add(textOf(it.q)); }
+  for (const x of TABLES) for (const r of x.rows) must(seen.has((x.claim || x.why)(...r)), "never taught: " + r);
+  for (const x of ONE) must(seen.has(x[1]), "never asked: " + x[1]);
+  for (const x of STATE) must(seen.has(x[1] + x[2].map(String)), "never asked: " + x[1]);
+});
+test("The path: every lesson built 60 times has tasks that can be done", () => {
+  let n = 0, typed = 0, lo = 99, hi = 0;
+  for (let i = 0; i < 60; i++) for (const { n: node } of NODES) {
+    const items = node.build(), taught = items[0].facts;
+    must(items.length >= 5 && items.length <= 11, `${node.id} has ${items.length} tasks`);
+    if (node.type === "lesson") { lo = Math.min(lo, items.length); hi = Math.max(hi, items.length); }
+    for (const it of items) {
+      n++;
+      if (it.k === "card") { if (it.worked) shape(it.worked, node.id); else must(it.facts.length >= 3 && it.facts.length <= 5, node.id + ": facts"); }
+      else if (it.k === "choice") { shape(it.q, node.id); if (taught) must(taught.some(f => f.toLowerCase().includes(it.q.o[it.q.a].toLowerCase())), `not taught first: ${it.q.q}`); }
+      else if (it.k === "type") { typed++; shape(it.q, node.id); must(one(it.q.o[it.q.a]) === it.num && Number.isFinite(it.num) && nums(it.q.o[it.q.a].replace("²", "")).length === 1, JSON.stringify(it)); must(it.q.o.filter(o => one(o) === it.num).length === 1, "two options with this number: " + JSON.stringify(it)); }
+      else if (it.k === "bluff") { must(it.q.o.length === 2 && (it.q.a === 0) === (it.q.why === ""), JSON.stringify(it)); if (taught) must(taught.includes(it.q.a ? it.q.why : it.q.q), "bluff on something not taught"); }
+      else if (it.k === "match") { must(it.pairs.length >= 3 && new Set(it.pairs.map(p => p[0])).size === it.pairs.length && new Set(it.pairs.map(p => p[1])).size === it.pairs.length && [...it.right].sort().join() === it.pairs.map((_, k) => k).join() && it.full.length === it.pairs.length, JSON.stringify(it)); it.full.forEach((q, k) => must(q.o[q.a] === it.pairs[k][1], "wrong saved question")); }
+      else if (it.k === "order") must(it.tiles.length >= 3 && new Set(it.tiles.map(x => x[1])).size === it.tiles.length && it.tiles.every(x => x[1] > 1000 && x[1] < 2100), JSON.stringify(it));
+      else throw new Error("unknown task " + it.k);
+    }
+  }
+  return `${n} tasks, ${typed} of them typed, ${lo} to ${hi} in a lesson`;
+});
+test("The path: every unit test has ten different questions", () => {
+  for (let i = 0; i < 80; i++) for (const { n } of NODES) if (n.type === "test") { const it = n.build(); must(it.length === 10 && new Set(it.map(x => textOf(x.q))).size === 10, `${n.id}: ${it.length}`); it.forEach(x => shape(x.q, n.id)); }
+});
+test("The path: a bluffing game has three true and three false, only on facts from the two lessons before it", () => {
+  for (let i = 0; i < 60; i++) for (const { u, n } of NODES) if (n.type === "bluff") { const it = n.build(), known = new Set(u.nodes.slice(0, 2).flatMap(x => x.build()[0].facts)); must(it.length === 6 && it.filter(x => x.q.a).length === 3 && it.every(x => known.has(x.q.a ? x.q.why : x.q.q)), n.id); }
 });
 test("One extra question on a weak subject, and none for a subject the app does not know", () => {
   for (const s of ["Polity", "Economy", "Maths", "English", "Assam"]) shape(Make.one(s), s);

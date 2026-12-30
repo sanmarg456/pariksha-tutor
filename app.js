@@ -6,15 +6,30 @@
 
   /* ---------- what is saved in this browser ---------- */
   const KEY = "pariksha-tutor-1";
-  const fresh = () => ({ groups: ["upsc", "ssc", "bank", "assam"], goal: "upsc", applied: {}, own: [], attempts: [], mistakes: [], run: null, last: null, chat: [], draft: "", topic: "Mixed", style: "friend", lang: "en", round: null, streak: null });
+  const fresh = () => ({ groups: ["upsc", "ssc", "bank", "assam"], goal: "upsc", applied: {}, own: [], attempts: [], mistakes: [], run: null, last: null, chat: [], draft: "", style: "friend", lang: "en", round: null, streak: null, ready: false, aim: 20, path: {}, days: {}, sound: null, look: "" });
   let store = fresh();
   try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* start fresh */ }
   if (store.run?.kind === "practice") store.run = null;
   if (store.last?.kind === "practice") store.last = null;
+  if (store.round && !store.round.queue) store.round = null; // a round from the first version
+  if (store.attempts.length) store.ready = true;
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(store)); $("#saved").textContent = "Your answers and results are saved only in this browser."; }
     catch { $("#saved").textContent = "This browser is not saving data, so your results will be lost when you close the page."; }
   }
+
+  /* ---------- light and dark: the device decides until the student picks one ---------- */
+  const root = document.documentElement;
+  const isDark = () => getComputedStyle(root).colorScheme === "dark" || (getComputedStyle(root).colorScheme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const SUN = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.500"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M4.900 4.900l1.800 1.800M17.300 17.300l1.800 1.800M4.900 19.100l1.800-1.800M17.300 6.700l1.800-1.800"/></svg>`;
+  const MOON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500Z"/></svg>`;
+  function paint() {
+    if (store.look) root.dataset.look = store.look; else delete root.dataset.look;
+    const dark = isDark();
+    for (const b of document.querySelectorAll(".look")) { b.innerHTML = dark ? SUN : MOON; b.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode"); b.title = b.getAttribute("aria-label"); }
+    $("#bar-colour").content = dark ? "#12303a" : "#ffffff";
+  }
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paint);
 
   /* ---------- small helpers ---------- */
   const toDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -90,7 +105,10 @@
         </aside>
       </div>`;
   }
-  const isoToday = () => { const n = midnight(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; };
+  const iso = n => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+  const isoToday = () => iso(midnight());
+  // A streak from the first version, shown as days in the week.
+  if (store.streak && !Object.keys(store.days).length) for (let k = 0; k < Math.min(store.streak.n, 60); k++) { const d = toDay(store.streak.last); d.setDate(d.getDate() - k); store.days[iso(d)] = 0; }
   function dateRow(e) {
     const done = !!store.applied[e.id], status = { official: "Official", reported: "Not confirmed officially", own: "Added by you" }[e.status];
     return `<li class="${done ? "done" : ""}"><time datetime="${e.date}">${toDay(e.date).getDate()}<small>${say(e.date, { weekday: "short" })}</small></time>
@@ -100,6 +118,7 @@
   }
 
   /* ---------- past papers ---------- */
+  const kinds = now => `<nav class="kinds" aria-label="Practice">${[["practice", "Games"], ["mocks", "Mock tests"], ["papers", "Past papers"]].map(([h, t]) => `<a href="#${h}"${h === now ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
   function papersView() {
     const best = id => { const a = store.attempts.filter(x => x.ref === id); return a.length ? a.reduce((x, y) => (y.marks > x.marks ? y : x)) : null; };
     const block = (exam, intro) => {
@@ -109,7 +128,7 @@
         return `<div class="paper"><h3>${p.title}</h3><p class="soft small">${p.n} questions, 200 marks, 2 hours${b ? `. Your best: ${num(b.marks)}` : ""}</p><div class="row">${out(p.url, "Open paper", "btn line")}<button class="btn" data-do="paper" data-id="${p.id}">Answer sheet</button></div></div>`;
       }).join("")}</div>`).join("")}</div></section>`;
     };
-    return `<section class="stack"><h1 tabindex="-1">Four years of past papers</h1>
+    return `${kinds("papers")}<section class="stack"><h1 tabindex="-1">Four years of past papers</h1>
         <p style="max-width:66ch">The papers open on the commission's own website. Answer on the sheet here, and the app marks it with the official key, negative marks included. A paper on one screen and the sheet on your phone works well.</p></section>
       ${block("UPSC Civil Services Prelims", "One-third of the marks is cut for a wrong answer. CSAT only needs 33% to pass. The 2026 keys are provisional.")}
       ${block("APSC CCE Prelims", "One-fourth of the marks is cut for a wrong answer. Paper II only needs 33% to pass. The 2022 keys are final. The 2023 to 2025 keys are provisional.")}
@@ -133,11 +152,10 @@
   ];
   const count = plan => plan.reduce((n, p) => n + p[1], 0);
   const minutes = (m, size) => (m.locked && size === "full" ? m.full.reduce((n, p) => n + p[3], 0) : m[size + "Min"]);
+  const topShare = id => { const a = store.attempts.filter(x => x.ref === id && x.kind === "mock" && x.max); return a.length ? `<p class="best">Your best is ${Math.max(0, Math.round(100 * Math.max(...a.map(x => x.marks / x.max))))}%. Beat it.</p>` : ""; };
   function mocksView() {
-    return `<section class="stack"><h1 tabindex="-1">Take a mock test</h1><p style="max-width:66ch">Every test is put together fresh, with a clock and negative marks. The questions were written for this app and are not from past papers. Maths and reasoning use new numbers each time.</p></section>
-      <section class="mocks">${MOCKS.map(m => `<article class="sheet pad mock"><h2>${m.name}</h2><p class="soft">${m.real}</p><div class="row">${["full", "short"].map(s => `<button class="btn ${s === "short" ? "line" : ""}" data-do="mock" data-id="${m.id}" data-size="${s}">${count(m[s])} questions, ${minutes(m, s)} min</button>`).join("")}</div></article>`).join("")}</section>
-      <section class="stack"><h2>Practise one topic with Bindu</h2><p class="soft">Ten questions, no clock. Bindu tells you the answer and the reason after each one.</p><div class="topics">${Make.topics.map(t => `<button class="btn line" data-do="topic" data-id="${t}">${topicName(t)}</button>`).join("")}</div>
-      ${store.mistakes.length ? `<p><button class="btn" data-do="mistakes">Retry the questions you got wrong (${store.mistakes.length})</button></p>` : ""}</section>`;
+    return `${kinds("mocks")}<section class="stack"><h1 tabindex="-1">Take a mock test</h1><p style="max-width:66ch">Every test is put together fresh, with a clock and negative marks. The questions were written for this app and are not from past papers. Maths and reasoning use new numbers each time.</p></section>
+      <section class="mocks">${MOCKS.map(m => `<article class="sheet pad mock"><h2>${m.name}</h2><p class="soft">${m.real}</p>${topShare(m.id)}<div class="row">${["full", "short"].map(s => `<button class="btn ${s === "short" ? "line" : ""}" data-do="mock" data-id="${m.id}" data-size="${s}">${count(m[s])} questions, ${minutes(m, s)} min</button>`).join("")}</div></article>`).join("")}</section>`;
   }
 
   /* ---------- starting and finishing ---------- */
@@ -157,7 +175,9 @@
   function finish() {
     const r = store.run, s = scoreRun(r), at = Date.now();
     r.done = true;
-    store.last = { ...r, score: s, at };
+    const got = Math.ceil((s.right + s.wrong) / 2);
+    if (got) earn(got);
+    store.last = { ...r, score: s, at, points: got };
     store.run = null;
     store.attempts.unshift({ kind: r.kind, ref: r.ref, name: r.name, at, marks: s.marks, max: s.max, right: s.right, wrong: s.wrong, blank: s.blank, by: s.by, secs: Math.round((at - r.startedAt) / 1000) });
     store.attempts = store.attempts.slice(0, 200);
@@ -209,7 +229,7 @@
         <p class="q-text">${esc(q.q)}</p>${statements(q)}${options(q, r.ans[i])}
         <div class="row" style="margin-top:22px"><button class="btn line" data-do="prev" data-k="prev"${i <= lo ? " disabled" : ""}>Back</button>${last ? `<button class="btn" data-do="finish" data-k="next">${lastSection ? "Finish" : "Next section"}</button>` : `<button class="btn" data-do="next" data-k="next">Next</button>`}<button class="btn line" data-do="flag" data-k="flag" aria-pressed="${!!r.flag[i]}">${r.flag[i] ? "Marked to check" : "Mark to check"}</button></div>
       </section>
-      <aside class="stack">${(r.locked ? [sec] : r.sections).map(s => `<div>${r.sections.length > 1 ? `<h3 style="margin-bottom:6px">${esc(s.name)}</h3>` : ""}${grid(s)}</div>`).join("")}<p class="soft small">Black circles are answered. A dashed ring means you marked it to check.</p></aside></div>`;
+      <aside class="stack">${(r.locked ? [sec] : r.sections).map(s => `<div>${r.sections.length > 1 ? `<h3 style="margin-bottom:6px">${esc(s.name)}</h3>` : ""}${grid(s)}</div>`).join("")}<p class="soft small">Filled circles are answered. A dashed ring means you marked it to check.</p></aside></div>`;
   }
 
   /* ---------- result ---------- */
@@ -225,6 +245,7 @@
     return `<section class="stack"><h1 tabindex="-1" style="font-size:24px">${esc(r.name)}</h1>
         <p class="marks">${num(s.marks)} <small>out of ${num(s.max)}</small></p>
         <p class="tally"><span class="t-good">${s.right} right</span><span class="t-bad">${s.wrong} wrong</span><span>${s.blank} blank</span>${s.dropped ? `<span class="soft">${s.dropped} dropped by the commission</span>` : ""}</p>
+        ${r.points ? `<p><b>+${r.points} points</b> for your daily goal, one for every two answers.</p>` : ""}
         ${s.lost ? `<p>Wrong answers cost you ${num(s.lost)} marks. If you had left those blank, you would have ${num(s.marks + s.lost)}.</p>` : ""}
         ${p && p.pass ? `<p>${s.marks >= s.max * p.pass ? "That is enough to pass this qualifying paper." : `You need ${num(Math.ceil(s.max * p.pass * 100) / 100)} to pass this qualifying paper.`}</p>` : ""}
         ${p ? `<p class="soft">Marked with the ${p.provisional ? "provisional" : "final"} official key for Series ${p.series}. ${out(p.key, "See the official keys")}</p>` : ""}
@@ -238,8 +259,76 @@
   }
   const subjects = by => Object.entries(by).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).map(([s, [r, t]]) => `<div class="subj"><span>${esc(s)}</span>${ten(r / t)}<span>${Math.round(100 * r / t)}% <span class="soft">(${r} of ${t})</span></span></div>`).join("");
 
+  /* ---------- points, streak and the daily goal ---------- */
+  const PLANS = [[10, "1 lesson a day"], [20, "2 lessons a day"], [30, "3 lessons a day"], [50, "5 lessons a day"]];
+  const points = () => store.days[isoToday()] || 0;
+  const streak = () => (store.streak && daysTo(store.streak.last) >= -1 ? store.streak.n : 0);
+  // Adds points for today and keeps the streak. True when this reaches today's goal.
+  function earn(n) {
+    const had = points(), s = store.streak, gap = s ? daysTo(s.last) : null;
+    store.days[isoToday()] = had + n;
+    if (gap !== 0) store.streak = { last: isoToday(), n: gap === -1 ? s.n + 1 : 1 };
+    return had < store.aim && had + n >= store.aim;
+  }
+  const ring = () => `<span class="ring" style="--p:${Math.min(100, 100 * points() / store.aim)}%"></span>`;
+  const PAW = `<svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="4.800" cy="11" rx="2.300" ry="3.100"/><ellipse cx="9.300" cy="5.600" rx="2.400" ry="3.300"/><ellipse cx="14.700" cy="5.600" rx="2.400" ry="3.300"/><ellipse cx="19.200" cy="11" rx="2.300" ry="3.100"/><path d="M12 11C15.500 11 18.800 15.400 17.600 18.900C16.600 21.800 14.200 20.400 12 20.400S7.400 21.800 6.400 18.900C5.200 15.400 8.500 11 12 11Z"/></svg>`;
+  function week() {
+    const t = midnight(), now = (t.getDay() + 6) % 7;
+    return `<ol class="week">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((l, i) => {
+      const d = new Date(t); d.setDate(t.getDate() - now + i);
+      const on = iso(d) in store.days;
+      return `<li${i === now ? ' class="now"' : ""}><span class="bub${on ? " on" : ""}" aria-hidden="true">${on ? "✓" : ""}</span>${l}<span class="hide">${on ? ": studied" : i <= now ? ": not studied" : ""}</span></li>`;
+    }).join("")}</ol>`;
+  }
+  const today = () => `<div class="today">${ring()}<p><b>${points() >= store.aim ? "Today's goal is done" : `${points()} of ${store.aim} points today`}</b>${streak() ? `${plural(streak(), "day")} in a row` : "Finish a lesson to start a streak"}</p></div>${week()}`;
+  function stats() {
+    $("#stats").innerHTML = `<a href="#progress" aria-label="${plural(streak(), "day")} in a row">${PAW}${streak()}</a><a href="#progress" aria-label="${points()} of ${store.aim} points today">${ring()}${points()}/${store.aim}</a>`;
+  }
+  /* ---------- the race: this week against last week, using only your own points ---------- */
+  const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  function standing() {
+    const t = midnight(), now = (t.getDay() + 6) % 7;
+    const sum = (from, to) => { let n = 0; for (let b = from; b >= to; b--) { const d = new Date(t); d.setDate(t.getDate() - b); n += store.days[iso(d)] || 0; } return n; };
+    const me = sum(now, 0), total = sum(now + 7, now + 1), old = total > 0;
+    // With no points last week, the rival runs at the pace of the daily goal, from the first day of study.
+    const first = Object.keys(store.days).sort()[0], start = !first ? now : Math.max(0, now + daysTo(first));
+    const rival = old ? sum(now + 7, 7) : store.aim * (now - start + 1), end = Math.max(store.aim * (old ? 5 : 7 - start), total);
+    return { me, rival, old, end, gap: me - rival, day: DAYS[now] };
+  }
+  function race(just = 0, next) {
+    const { me, rival, old, end, gap, day } = standing(), who = old ? "last week's you" : "your daily goal", need = Math.ceil(-gap / 10);
+    const [title, text] = !me ? ["On your marks", old ? `Last week you had ${plural(rival, "point")} by ${day}. Finish a lesson to start this week's race.` : "Finish a lesson to start this week's race."]
+      : me >= end ? ["You crossed the line!", old ? "You beat last week's you. Every point from here is extra." : "You reached this week's target. Every point from here is extra."]
+        : gap > 0 ? [`${plural(gap, "point")} ahead`, `You lead ${who} on ${day}. Keep it that way.`] : gap ? [`${plural(-gap, "point")} behind`, `${who[0].toUpperCase() + who.slice(1)} is in front. ${need === 1 ? "One lesson catches" : `${need} lessons catch`} up.`] : ["Neck and neck", `You are level with ${who} on ${day}.`];
+    const lane = (cls, n, from, label) => { const p = Math.min(1, n / end); return `<div class="lane"><div class="runner-at ${cls}${p > .5 ? " far" : ""}" style="--p:${p};--from:${Math.min(1, Math.max(0, from) / end)}">${Bindu.run()}<span>${label}</span></div></div>`; };
+    return `<section class="race" aria-label="This week's race"><div class="sky">${scene()}<div class="wrap"><h2>${title}</h2><p>${text}</p>${next ? `<button class="btn" data-do="start" data-id="${next.id}">${next.type === "test" ? "Take the unit test" : `Start: ${esc(next.name)}`}</button>` : ""}</div></div>
+      <div class="lanes" role="img" aria-label="You have ${plural(me, "point")} this week. ${old ? `Last week by ${day}` : "Your daily goal so far"}: ${rival}."><div class="wrap">${lane("me", me, me - just, `<b>You</b> ${me}`)}${lane("ghost", rival, rival, `<b>${old ? "Last week" : "Goal pace"}</b> ${rival}`)}</div></div></section>`;
+  }
+  // The Brahmaputra: morning in light mode, moonlight in dark mode.
+  const scene = () => `<svg class="scenery" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+    <g class="star">${[[706, 36], [838, 128], [842, 30], [900, 84], [952, 40], [1010, 100], [1064, 56], [1128, 92], [1170, 34]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 2 : 3}"/>`).join("")}</g>
+    <circle class="glow" cx="776" cy="84" r="52"/><circle class="sun" cx="776" cy="84" r="34"/>
+    <path class="h1" d="M0 178C110 120 230 122 330 158C440 98 580 100 690 156C800 112 940 112 1050 158C1110 138 1160 138 1200 150V300H0Z"/><path class="h2" d="M0 214C140 168 270 184 390 210C520 172 690 178 810 212C930 184 1080 186 1200 206V300H0Z"/>
+    <path class="water" d="M0 228C200 220 400 234 600 226C800 218 1000 234 1200 224V300H0Z"/><path class="foam" d="M130 248h120M420 256h170M690 246h90M850 262h150M300 278h110M620 282h140"/>
+    <path class="reed" d="${[352, 366, 378, 392, 404, 806, 818, 832, 846].map((x, i) => `M${x} 300q${i % 2 ? 4 : -3}-${34 + (i * 13) % 26} ${i % 2 ? 14 : -12}-${56 + (i * 17) % 34}`).join("")}"/></svg>`;
+  let speaker = null;
+  function sound(kind) {
+    if (!(store.sound ?? !!window.PHONE)) return;
+    try {
+      speaker ||= new AudioContext();
+      const t = speaker.currentTime;
+      for (const [f, d] of { good: [[660, 0], [880, .09]], bad: [[233, 0], [185, .12]], end: [[523, 0], [659, .1], [784, .2], [1047, .32]] }[kind]) {
+        const o = speaker.createOscillator(), g = speaker.createGain();
+        o.type = "triangle"; o.frequency.value = f;
+        g.gain.setValueAtTime(.0001, t + d); g.gain.exponentialRampToValueAtTime(.12, t + d + .015); g.gain.exponentialRampToValueAtTime(.0001, t + d + .24);
+        o.connect(g).connect(speaker.destination); o.start(t + d); o.stop(t + d + .26);
+      }
+    } catch { /* no sound here */ }
+  }
+
   /* ---------- the tutor: Bindu ---------- */
   const GOALS = { upsc: "UPSC Civil Services", ssc: "SSC CGL and CHSL", bank: "bank PO and Clerk exams (IBPS, SBI)", apsc: "APSC CCE", adre: "ADRE Grade III and IV" };
+  const goalName = k => GOALS[k][0].toUpperCase() + GOALS[k].slice(1);
   const LANGS = { en: ["English", "Answer in plain, simple English."], hi: ["हिन्दी", "Answer in simple Hindi, in Devanagari script. Give exam terms in English too."], as: ["অসমীয়া", "Answer in simple Assamese, in Assamese script. Give exam terms in English too."] };
   const MIX = {
     upsc: [["Statements", 2], ["General knowledge", 3]], ssc: [["Maths", 1], ["Reasoning", 1], ["English", 1], ["General knowledge", 2]],
@@ -247,7 +336,7 @@
     adre: [["Assam", 2], ["General knowledge", 1], ["Maths", 1], ["Reasoning", 1]]
   };
   const topicName = t => ({ Mixed: "A bit of everything", Statements: "UPSC statement questions" }[t] || t);
-  let screen = "home", busy = null, partial = "", problem = "", poke = "", popped = false; // screen: home | chat
+  let busy = null, partial = "", problem = "", poke = "", popped = false;
   const live = () => Tutor.state === "ready";
   const style = () => Bindu.STYLES[store.style] || Bindu.STYLES.friend;
 
@@ -258,29 +347,36 @@
   }
   const weakest = () => Object.entries(totals()).filter(([, [r, t]]) => t >= 5 && r / t < .8).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1])[0]?.[0];
   const info = () => ({ today: say(isoToday()), goal: GOALS[store.goal], tone: style().tone, lang: LANGS[store.lang][1], results: Object.entries(totals()).map(([s, [r, t]]) => `${s} ${r}/${t}`).join(", ") });
-  const streak = () => (store.streak && daysTo(store.streak.last) >= -1 ? store.streak.n : 0);
 
-  /* rounds: quiz, bluff, learn, fix */
   function quizSet(topic, n) {
     if (topic !== "Mixed") return Make.set([[topic, n, topic]]).qs;
     const qs = Make.set(MIX[store.goal].map(([s, k]) => [s, k, "Mixed"])).qs, w = weakest(), extra = w && Make.one(w);
     if (extra && !qs.some(q => q.q === extra.q)) qs[qs.length - 1] = extra;
     return qs;
   }
-  const bluffSubjects = t => (["Assam", "English", "Banking"].includes(t) ? [t] : t !== "Mixed" ? Make.GK : { ssc: [...Make.GK, "English"], bank: ["Banking", "Banking", ...Make.GK], apsc: ["Assam", "Assam", "Assam", ...Make.GK], adre: ["Assam", "Assam", "Assam", ...Make.GK] }[store.goal] || Make.GK);
-  const lessonSubjects = t => (["Maths", "Reasoning"].includes(t) ? [t] : t !== "Mixed" ? bluffSubjects(t).filter(s => s !== "Economy") : { ssc: ["Maths", "Reasoning", "English", "Geography", "Science"], bank: ["Maths", "Reasoning", "Banking", "English"], adre: ["Assam", "Maths", "Reasoning"] }[store.goal] || bluffSubjects(t).filter(s => s !== "Economy"));
+  const bluffSubjects = () => ({ ssc: [...Make.GK, "English"], bank: ["Banking", "Banking", ...Make.GK], apsc: ["Assam", "Assam", "Assam", ...Make.GK], adre: ["Assam", "Assam", "Assam", ...Make.GK] }[store.goal] || Make.GK);
+  const lessonSubjects = () => ({ ssc: ["Maths", "Reasoning", "English", "Geography", "Science"], bank: ["Maths", "Reasoning", "Banking", "English"], adre: ["Assam", "Maths", "Reasoning"] }[store.goal] || bluffSubjects().filter(s => s !== "Economy"));
 
+  /* ---------- a round: a lesson, a unit test or a game ----------
+     items   the tasks                 queue   the order to do them in; a missed task joins the end again
+     first   how each task went the first time: 1 right, 0 wrong, -1 "I don't know"
+     sel     what is picked now        res     the result, once checked */
+  const STARTS = {
+    quiz: (r, o) => { r.items = (o.qs || quizSet(r.topic, o.n || 5)).map(Path.choice); r.name = o.name || (r.topic === "Mixed" ? "Quick quiz" : topicName(r.topic)); r.ai = !!o.ai; r.half = true; },
+    bluff: r => { r.items = Make.bluffs(bluffSubjects(), 5).map(q => ({ k: "bluff", q })); r.name = "Catch my bluff"; },
+    learn: r => { const l = Make.lesson(lessonSubjects()); r.items = [l.worked ? { k: "card", worked: l.worked } : { k: "card", facts: l.facts }, ...l.qs.map(Path.choice)]; r.name = l.worked ? "Learn one method" : "Learn three facts"; },
+    fix: (r, o) => { r.items = (o.qs || store.mistakes).slice(0, 10).map(Path.choice); r.name = "Your wrong answers"; r.half = true; },
+    node: (r, o) => { const { u, n } = Path.find(o.id); r.items = n.build(); r.node = o.id; r.type = n.type; r.ink = u.ink; r.name = `${u.name}: ${n.name}`; }
+  };
   function play(kind, o = {}) {
     if (busy) stopper?.abort();
     closeRound();
-    const topic = o.topic || store.topic, r = { kind, topic, i: 0, picks: [], cut: {}, half: kind === "quiz" || kind === "fix", phase: "ask", at: Date.now(), help: {}, line: {} };
-    if (kind === "quiz") { r.qs = o.qs || quizSet(topic, o.n || 5); r.name = o.name || (topic === "Mixed" ? "Quiz" : `Quiz: ${topicName(topic)}`); r.ai = !!o.ai; }
-    if (kind === "bluff") { r.qs = Make.bluffs(bluffSubjects(topic), 5); r.name = "Catch my bluff"; }
-    if (kind === "learn") { r.lesson = Make.lesson(lessonSubjects(topic)); r.qs = r.lesson.qs; r.name = r.lesson.worked ? "Learn one method" : "Learn three facts"; r.phase = "learn"; }
-    if (kind === "fix") { r.qs = (o.qs || store.mistakes).slice(0, 10); r.name = "Your wrong answers"; }
-    if (!r.qs?.length) return;
-    store.round = r; screen = "home"; problem = ""; poke = ""; popped = false;
-    save(); go("#tutor"); scrollTo(0, 0); $("h1", view)?.focus({ preventScroll: true });
+    const r = { kind, topic: o.topic || "Mixed", items: [], first: {}, tries: {}, help: {}, i: 0, sel: null, res: null, run: 0, best: 0, at: Date.now() };
+    STARTS[kind](r, o);
+    if (!r.items.length) return;
+    r.queue = r.items.map((_, i) => i);
+    store.round = r; problem = ""; poke = ""; popped = false;
+    save(); go("#lesson"); scrollTo(0, 0);
   }
   function remember(q, ok) {
     const same = store.mistakes.findIndex(m => m.q === q.q && String(m.st) === String(q.st));
@@ -288,48 +384,72 @@
     if (ok && same >= 0) store.mistakes.splice(same, 1);
     store.mistakes = store.mistakes.slice(0, 100);
   }
-  // Adds the answered questions to the results. Bluffs are half luck, so they do not count towards a subject.
+  // Adds the answered tasks to the results. Bluffs are half luck and pairs give hints,
+  // so neither counts towards a subject.
   function closeRound() {
     const r = store.round;
     store.round = null;
-    if (!r || r.saved || !r.picks.length) return;
+    if (!r || r.saved || !Object.keys(r.first).length) return;
     let right = 0, wrong = 0, blank = 0; const by = {};
-    r.picks.forEach((p, i) => {
-      const q = r.qs[i], ok = p === q.a;
-      if (ok) right++; else if (p < 0) blank++; else wrong++;
-      if (r.kind !== "bluff") { (by[q.s] ||= [0, 0])[1]++; if (ok) by[q.s][0]++; }
-    });
-    store.attempts.unshift({ kind: "practice", ref: r.name, name: `${r.name}, with Bindu`, at: Date.now(), marks: right, max: r.picks.length, right, wrong, blank, by, secs: Math.round((Date.now() - r.at) / 1000) });
-    store.attempts = store.attempts.slice(0, 200);
-    const s = store.streak, gap = s ? daysTo(s.last) : null;
-    store.streak = { last: isoToday(), n: gap === 0 ? s.n : gap === -1 ? s.n + 1 : 1 };
-  }
-  function answer(a) {
-    const r = store.round, q = r?.qs[r.i];
-    if (!q || r.phase !== "ask" || r.picks[r.i] !== undefined) return;
-    const S = style(), ok = a === q.a;
-    r.picks[r.i] = a;
-    let n = 0; while (n <= r.i && r.picks[r.i - n] === r.qs[r.i - n].a) n++;
-    r.line = r.kind === "bluff" && a >= 0 ? { t: ok ? (q.a ? S.caught : S.trust) : (q.a ? S.fooled : S.doubt) } : { t: a < 0 ? "No problem. Here it is." : ok ? (n >= 3 ? S.run(n) : Bindu.any(S.right)) : Bindu.any(S.wrong) };
-    remember(q.full || q, ok);
-    popped = false; save(); route(true); scrollTo(0, 0);
-    if (ok) Bindu.burst($(".pal"));
-    $('[data-k="next"]')?.focus({ preventScroll: true });
-  }
-  function nextQuestion() {
-    const r = store.round;
-    if (busy) stopper?.abort();
-    popped = false;
-    if (r.i + 1 < r.qs.length) { r.i++; r.line = {}; }
-    else {
-      const got = r.picks.filter((p, i) => p === r.qs[i].a).length / r.qs.length;
-      closeRound(); store.round = r; r.saved = true; r.phase = "end";
-      r.line = { t: style().end[got === 1 ? 0 : got >= .7 ? 1 : got >= .4 ? 2 : 3], got };
+    for (const [id, how] of Object.entries(r.first)) {
+      const it = r.items[id], s = it.q?.s || it.s;
+      if (how === 1) right++; else if (how < 0) blank++; else wrong++;
+      if (it.k !== "bluff" && it.k !== "match") { (by[s] ||= [0, 0])[1]++; if (how === 1) by[s][0]++; }
     }
-    save(); route(true); scrollTo(0, 0);
-    if (r.phase === "end" && r.line.got >= .7) Bindu.burst($(".pal"));
-    $("h1", view)?.focus({ preventScroll: true });
+    store.attempts.unshift({ kind: "practice", ref: r.node || r.name, name: r.name, at: Date.now(), marks: right, max: right + wrong + blank, right, wrong, blank, by, secs: Math.round((Date.now() - r.at) / 1000) });
+    store.attempts = store.attempts.slice(0, 200);
   }
+  const task = r => r.items[r.queue[r.i]];
+  const inOrder = it => [...it.tiles.keys()].sort((a, b) => it.tiles[a][1] - it.tiles[b][1]);
+  const GRADE = {
+    choice: (it, s) => s === it.q.a, bluff: (it, s) => s === it.q.a, type: (it, s) => Math.abs(parseFloat(String(s).replace(/[,\s₹]/g, "")) - it.num) < 1e-6,
+    order: (it, s) => s.every((k, i) => k === inOrder(it)[i]), match: (it, s) => !s.miss.length
+  };
+  const isReady = (it, s) => (it.k === "type" ? /\d/.test(s || "") : it.k === "order" ? s?.length === it.tiles.length : s !== null && s !== undefined);
+  function check(skip) {
+    const r = store.round, it = r && task(r);
+    if (!it || r.res || it.k === "card" || (!skip && !isReady(it, r.sel))) return;
+    const id = r.queue[r.i], ok = !skip && GRADE[it.k](it, r.sel), S = style(), q = it.q;
+    if (!(id in r.first)) {
+      r.first[id] = ok ? 1 : skip ? -1 : 0;
+      if (q) remember(q.full || q, ok);
+      if (it.k === "match") it.full.forEach((f, i) => { if (r.sel.miss.includes(i)) remember(f, false); });
+    }
+    r.run = ok ? r.run + 1 : 0; r.best = Math.max(r.best, r.run);
+    const again = !ok && it.k !== "match" && r.type !== "test" && (r.tries[id] || 0) < 2;
+    if (again) { r.tries[id] = (r.tries[id] || 0) + 1; r.queue.push(id); }
+    r.res = { ok, skip: !!skip, again, line: it.k === "bluff" && !skip ? (ok ? (q.a ? S.caught : S.trust) : (q.a ? S.fooled : S.doubt)) : skip ? "No problem. Here it is." : it.k === "match" && !ok ? "All matched, with a slip or two." : ok ? (r.run >= 3 ? S.run(r.run) : Bindu.any(S.right)) : Bindu.any(S.wrong) };
+    popped = false; save(); route(true); sound(ok ? "good" : "bad");
+    if (ok) Bindu.burst($(".pal"));
+    $('[data-k="go"]')?.focus({ preventScroll: true });
+  }
+  function carryOn() {
+    const r = store.round;
+    if (!r || r.phase === "end") return;
+    if (busy) stopper?.abort();
+    r.i++; r.sel = null; r.res = null; r.cut = null; popped = false; problem = "";
+    if (r.i >= r.queue.length) endRound(r);
+    save(); route(true); scrollTo(0, 0);
+    if (r.phase === "end") { sound("end"); if (r.pass) Bindu.burst($(".pal")); }
+    ($("#typed") || $("h1", view))?.focus({ preventScroll: true });
+  }
+  function endRound(r) {
+    const how = Object.values(r.first), right = how.filter(x => x === 1).length, got = how.length ? right / how.length : 1;
+    r.phase = "end"; r.right = right; r.total = how.length; r.secs = Math.round((Date.now() - r.at) / 1000);
+    r.pass = r.type !== "test" || got >= .8;
+    let n = 5;
+    if (r.node && r.pass) {
+      const { u } = Path.find(r.node);
+      if (!isDone(r.node)) { n = r.type === "test" ? 20 : 10; justDone = r.node; }
+      if (r.type === "test") for (const x of u.nodes) store.path[x.id] ??= 0; // passing the test finishes the unit
+      store.path[r.node] = Math.max(store.path[r.node] || 0, Math.round(100 * got));
+    }
+    r.points = n + (got === 1 && r.total >= 4 ? 5 : 0);
+    r.goalNow = earn(r.points);
+    r.line = { t: style().end[got === 1 ? 0 : got >= .7 ? 1 : got >= .4 ? 2 : 3], got };
+    closeRound(); store.round = r; r.saved = true;
+  }
+  function home() { if (busy) stopper?.abort(); closeRound(); problem = ""; poke = ""; popped = false; save(); try { location.replace("#tutor"); } catch { location.hash = "#tutor"; } }
 
   // Turns the tutor's plain Markdown into safe HTML.
   function md(text) {
@@ -351,103 +471,169 @@
     return [
       pre ? `Make me a weekly study plan for ${pre.exam} ${pre.what}. It is ${daysTo(pre.date)} days away.` : `Make me a 3-month study plan for ${GOALS[store.goal]}.`,
       w ? `My weakest subject is ${w}. Teach me one important idea from it.` : "Teach me percentages with one example and the quick method.",
-      { upsc: "Explain the difference between Article 32 and Article 226.", ssc: "Teach me how to solve time and work questions fast.", bank: "Teach me how to solve seating arrangement puzzles.", apsc: "Tell me the story of the Ahom kingdom in 10 points.", adre: "Give me 10 important facts about Assam and explain them." }[store.goal],
-      "Ask me five quick questions, one at a time, and correct me."
+      { upsc: "Explain the difference between Article 32 and Article 226.", ssc: "Teach me how to solve time and work questions fast.", bank: "Teach me how to solve seating arrangement puzzles.", apsc: "Tell me the story of the Ahom kingdom in 10 points.", adre: "Give me 10 important facts about Assam and explain them." }[store.goal]
     ];
   }
   const forClaude = text => `You are Bindu, my tutor for ${GOALS[store.goal]}. ${style().tone} ${LANGS[store.lang][1]} Show the working, and say so if you are not sure.\n\n${text}`;
   const claudeLink = text => Tutor.link(forClaude(text));
 
-  /* what the tutor page shows */
-  const pal = mood => `<div class="pal"><button class="poke" data-do="poke" aria-label="Poke Bindu">${Bindu.draw(mood, store.style)}</button>${poke ? `<p class="aside" role="status">${esc(poke)}</p>` : ""}</div>`;
-  const stage = (mood, body, cls = "") => `<section class="stage ${cls}"><div class="in">${pal(mood)}<div class="talk">${body}</div></div></section>`;
-  const bubble = html => `<div class="bubble${popped ? "" : " pop"}">${html}</div>`;
-  const composer = hint => `<form class="composer" data-form="ask"><label class="hide" for="q">Your question</label><textarea id="q" name="q" rows="1" maxlength="6000" data-change="draft" placeholder="${hint}">${esc(store.draft)}</textarea><button class="btn" type="submit"${busy ? " disabled" : ""}>Ask</button></form>
-    <p class="fine">${live() ? "Answers come from Claude, on your own Claude account. It can be wrong, so check facts in your book." : "Your question opens in Claude, a free AI assistant, in a new tab. The games work right here, with no sign-in."}</p>`;
-  const letter = (a, inner, attrs) => `<button class="opt" ${attrs}><span class="bub">${L[a]}</span><span>${inner}</span></button>`;
+  /* ---------- the path ---------- */
+  const INK = { river: ["#0d6f80", "#084e5b", "#7fd6dc"], blue: ["#3a62c2", "#27458d", "#a3bcf7"], violet: ["#7a4fb0", "#563680", "#cdb0f2"], berry: ["#a63d68", "#762748", "#f3a9c5"] }; // each subject: its colour, the edge, and the colour for text at night
+  const ink = k => { const [a, b, c] = INK[k] || INK.river; return `--ink:${a};--ink-d:${b};--link:light-dark(${a},${c})`; };
+  const isDone = id => id in store.path;
+  const units = () => Path.forGoal(store.goal);
+  function current(list) { for (const u of list) for (const n of u.nodes) if (!isDone(n.id)) return { u, n }; return null; }
+  let openNode = "", allUnits = false, justDone = "", step = 0;
 
-  function tutorView() {
-    const html = store.round ? roundView(store.round) : screen === "chat" && (store.chat.length || busy === "chat") ? chatView() : homeView();
-    popped = true;
-    return html;
-  }
+  const pal = mood => `<div class="pal"><button class="poke" data-do="poke" aria-label="Poke Bindu">${Bindu.draw(mood, store.style)}</button>${poke ? `<p class="aside" role="status">${esc(poke)}</p>` : ""}</div>`;
+  const stage = (mood, body, cls = "") => `<section class="stage ${cls}">${scene()}${cls === "welcome" ? `<button class="look" data-do="look"></button>` : ""}<div class="in">${pal(mood)}<div class="talk">${body}</div></div></section>`;
+  const bubble = html => `<div class="bubble${popped ? "" : " pop"}">${html}</div>`;
+  const pickOne = (label, name, list, now) => `<label>${label}<select name="${name}" data-change="set">${list.map(([k, v]) => `<option value="${k}"${String(now) === String(k) ? " selected" : ""}>${v}</option>`).join("")}</select></label>`;
+  const examPick = () => pickOne("My exam", "goal", Object.keys(GOALS).map(k => [k, goalName(k)]), store.goal);
+
   function homeView() {
-    const days = streak(), w = weakest(), first = !store.attempts.length;
+    if (!store.ready) return welcomeView();
+    const list = units(), now = current(list), at = now ? list.indexOf(now.u) : list.length, from = allUnits ? 0 : Math.min(at, list.length - 1), to = allUnits ? list.length : from + 3;
     const next = allDates().filter(shown).find(e => daysTo(e.date) >= 0 && heroText[e.kind] && e.status !== "reported" && !store.applied[e.id]);
-    const hello = first ? "Hi, I'm Bindu, the answer you fill in. I ask, you answer, and I explain what went wrong." : `${days > 1 ? `Day ${days} in a row. ` : "Good to see you again. "}${w ? `${w} needs work, so I'll bring some of that.` : "You are doing well, so I'll mix it up."}`;
-    const ideas = starters(), idea = (t, cls, inner, a) => (live() ? `<button class="${cls}" data-do="ask-this" data-text="${esc(t)}"${a}>${inner}</button>` : `<a class="${cls}" target="_blank" rel="noopener" href="${esc(claudeLink(t))}"${a}>${inner}</a>`);
-    return stage("idle", `${bubble(`<p>${esc(hello)}</p><h1 tabindex="-1">What shall we do ${first ? "first" : "now"}?</h1>`)}
-      <div class="opts wide">
-        ${letter(0, `<b>Quiz me</b> Five questions, and I react to every answer.`, `data-do="play" data-id="quiz" data-a="0"`)}
-        ${letter(1, `<b>Catch my bluff</b> I say five things. Some are lies.`, `data-do="play" data-id="bluff" data-a="1"`)}
-        ${letter(2, `<b>Teach me something</b> Read it, then I hide it and ask you.`, `data-do="play" data-id="learn" data-a="2"`)}
-        ${idea(ideas[0], "opt", `<span class="bub">D</span><span><b>Plan my study</b> A week-by-week plan up to the exam.</span>`, ' data-a="3"')}
+    const wrong = store.mistakes.length;
+    return `${race(0, now?.n)}<div class="wrap learn"><div class="path">
+        <h1 tabindex="-1" class="hide">Your path for ${esc(goalName(store.goal))}</h1>
+        ${now ? "" : `<section class="says">${Bindu.draw("happy", store.style)}<div class="bubble"><p>You finished the whole path. Do any lesson again for new questions, or take a mock test.</p></div></section>`}
+        ${from > 0 ? `<button class="link" data-do="all-units">Show ${from === 1 ? "the unit" : `the ${from} units`} you have finished</button>` : ""}
+        ${list.slice(from, to).map((u, i) => unitView(u, from + i, now)).join("")}
+        ${to < list.length ? `<button class="btn line wide" data-do="all-units">Show all ${list.length} units</button>` : ""}
       </div>
-      ${problem ? `<p class="oops-text" role="alert">${esc(problem)}</p>` : ""}${composer("Or ask me anything")}
-      <div class="chips">${[ideas[1], ideas[2]].map(t => idea(t, "chip", esc(t), "")).join("")}</div>
-      ${store.mistakes.length || store.chat.length ? `<div class="row">${store.mistakes.length ? `<button class="btn" data-do="mistakes">Fix my ${store.mistakes.length > 1 ? plural(store.mistakes.length, "wrong answer") : "wrong answer"}</button>` : ""}${store.chat.length ? `<button class="btn line" data-do="chat">Go back to our chat</button>` : ""}</div>` : ""}
-      ${next ? `<p class="next"><b>${daysTo(next.date) ? plural(daysTo(next.date), "day") : "Today"}</b> ${daysTo(next.date) ? "until" : "is"} ${esc({ open: `${next.exam} forms open`, close: `the last date for ${next.exam} forms`, exam: `${next.exam} ${next.what}`, own: next.exam }[next.kind])}. <a href="#dates">See all dates</a></p>` : ""}`, "home") + settings();
+      <aside class="rail">
+        <section class="sheet pad"><h2>Today</h2>${today()}</section>
+        <section class="sheet pad"><h2>Quick practice</h2><div class="stack">
+          ${wrong ? `<button class="btn" data-do="mistakes">Fix my ${wrong > 1 ? plural(wrong, "wrong answer") : "wrong answer"}</button>` : ""}
+          <button class="btn line" data-do="play" data-id="quiz">Quick quiz</button><button class="btn line" data-do="play" data-id="bluff">Catch my bluff</button></div></section>
+        <section class="sheet pad"><div class="stack">${examPick()}${next ? `<p><b>${daysTo(next.date) ? plural(daysTo(next.date), "day") : "Today"}</b> ${daysTo(next.date) ? "until" : "is"} ${esc({ open: `${next.exam} forms open`, close: `the last date for ${next.exam} forms`, exam: `${next.exam} ${next.what}`, own: next.exam }[next.kind])}. <a href="#dates">See all dates</a></p>` : ""}</div></section>
+      </aside></div>`;
   }
-  function settings() {
-    const pickOne = (label, name, list, now) => `<label>${label}<select name="${name}" data-change="set">${list.map(([k, v]) => `<option value="${k}"${now === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>`;
-    return `<div class="under"><section aria-labelledby="set-h"><h2 id="set-h">Set up Bindu</h2><div class="sets">
-        ${pickOne("My exam", "goal", Object.entries(GOALS).map(([k, v]) => [k, v[0].toUpperCase() + v.slice(1)]), store.goal)}
-        ${pickOne("Topic", "topic", ["Mixed", ...Make.topics].map(t => [t, topicName(t)]), store.topic)}
-        ${pickOne("Bindu's style", "style", Object.entries(Bindu.STYLES).map(([k, v]) => [k, v.name]), store.style)}
-        ${pickOne("Claude answers in", "lang", Object.entries(LANGS).map(([k, v]) => [k, v[0]]), store.lang)}</div></section>
+  // The nodes swing left and right, like answers marked down a sheet.
+  const SWING = [0, -1, -1.45, -.9, 0, .9, 1.45, 1];
+  function unitView(u, i, now) {
+    const done = u.nodes.filter(n => isDone(n.id)).length, side = i % 2 ? -1 : 1, here = now?.u === u;
+    return `<section class="unit" style="${ink(u.ink)}" aria-labelledby="u-${u.id}">
+      <header class="ubar"><div><p>Unit ${i + 1}, ${esc(u.s)}</p><h2 id="u-${u.id}">${esc(u.name)}</h2></div><span>${done === u.nodes.length ? "Done" : `${done} of ${u.nodes.length}`}</span></header>
+      <ol class="track">${u.nodes.map((n, k) => {
+        const got = isDone(n.id), cur = now?.n === n, shut = !got && !cur && n.type !== "test", x = k === u.nodes.length - 1 ? 0 : SWING[k % 8] * side;
+        const what = got ? "done" : cur ? "next" : shut ? "locked" : "open", face = got ? "✓" : n.type === "test" ? "Test" : n.type === "bluff" ? "?" : n.n;
+        return `<li${cur ? ' class="cur"' : ""} style="--x:${x}">${cur ? `<span class="begin" aria-hidden="true">Start</span>` : ""}
+          <button class="node ${what}${n.type === "test" ? " exam" : ""}${justDone === n.id ? " fresh" : ""}" data-do="node" data-k="${n.id}" data-id="${n.id}"${cur ? "" : ` aria-expanded="${openNode === n.id}"`} aria-label="${esc(n.name)}, ${what === "next" ? "start" : what}">${face}</button>
+          <span class="nname" aria-hidden="true">${esc(n.name)}</span>${openNode === n.id ? nodeCard(n, got, shut) : ""}</li>`;
+      }).join("")}</ol>
+      ${here ? `<div class="mate ${side > 0 ? "right" : "left"}">${pal(done ? "happy" : "idle")}</div>` : ""}</section>`;
+  }
+  function nodeCard(n, got, shut) {
+    const best = store.path[n.id], text = got ? (best ? `Your best is ${best}% right first time. The questions change each time.` : "You skipped this by passing the unit test.") : n.type === "test" ? "Ten questions. Get 8 right to finish the whole unit, even if you have not done the lessons." : "Finish the lessons above to open this one. Know it already? Take the unit test.";
+    return `<div class="ncard" role="group" aria-label="${esc(n.name)}"><b>${esc(n.name)}</b><p>${text}</p>${shut ? "" : `<button class="btn" data-do="start" data-k="start" data-id="${n.id}">${got ? (best ? "Do it again" : "Do this lesson") : "Take the test"}</button>`}</div>`;
+  }
+  function welcomeView() {
+    const pickRow = (list, name, now) => `<div class="opts wide" role="group">${list.map(([v, t, more], a) => `<button class="opt" data-do="setup" data-k="s${a}" data-a="${a}" data-name="${name}" data-id="${v}" aria-pressed="${String(now) === String(v)}"><span class="bub">${L[a] || "E"}</span><span><b>${t}</b>${more || ""}</span></button>`).join("")}</div>`;
+    return step === 0
+      ? stage("happy", `${bubble(`<h1 tabindex="-1" class="say">Which exam are you preparing for?</h1><p>I'm Bindu, a tiger cub. I stay calm, but I like to win. I'll build your lessons around your exam.</p>`)}${pickRow([["upsc", "UPSC", "Civil Services"], ["ssc", "SSC", "CGL and CHSL"], ["bank", "Banking", "IBPS and SBI, PO and Clerk"], ["apsc", "APSC", "Combined Competitive Exam"], ["adre", "ADRE", "Grade III and IV"]], "goal", "")}`, "welcome")
+      : stage("idle", `${bubble(`<h1 tabindex="-1" class="say">How much each day?</h1><p>A little every day beats a lot on Sunday. You can change this later.</p>`)}${pickRow(PLANS.map(([n, t]) => [n, t, `${n} points`]), "aim", "")}<button class="link" data-do="setup-back">Back to exams</button>`, "welcome");
+  }
+
+  /* ---------- the lesson screen ---------- */
+  const CROSS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>`;
+  const worked = w => `<p class="q-text">${esc(w.q)}</p>${statements(w)}<p><b>Answer: ${esc(w.o[w.a])}.</b> ${esc(w.why)}</p>`;
+  function bodyOf(it, r) {
+    const res = r.res, q = it.q, s = r.sel;
+    if (it.k === "type") return `<form class="typein" data-form="type">${it.pre ? `<span>${it.pre}</span>` : ""}<label class="hide" for="typed">Your answer</label><input type="text" id="typed" name="typed" inputmode="decimal" autocomplete="off" maxlength="12" data-change="typed" value="${esc(s || "")}"${res ? " disabled" : ""}>${it.post ? `<span>${it.post}</span>` : ""}</form>`;
+    if (it.k === "match") {
+      const m = s || { done: [], miss: [] }, tile = (side, i, text) => `<button class="tile${m.done.includes(i) ? " gone" : ""}${m.bad && m.bad[side] === i ? " bad" : ""}" data-do="pair" data-k="${side}${i}" data-side="${side}" data-id="${i}" aria-pressed="${m[side] === i}"${m.done.includes(i) || res ? " disabled" : ""}>${esc(text)}</button>`;
+      return `<div class="pairs">${it.pairs.map((p, i) => tile("l", i, p[0]) + tile("r", it.right[i], it.pairs[it.right[i]][1])).join("")}</div>`;
+    }
+    if (it.k === "order") {
+      const want = inOrder(it);
+      return `<div class="opts wide" role="group" aria-label="Events">${it.tiles.map(([t, y], k) => { const at = (s || []).indexOf(k), good = want[at] === k; return `<button class="opt${res ? (good ? " good" : " bad") : ""}" data-do="place" data-k="t${k}" data-id="${k}" aria-pressed="${at >= 0}"${res ? " disabled" : ""}><span class="bub">${at >= 0 ? at + 1 : ""}</span><span>${esc(t)}</span>${res ? `<em>${y}</em>` : ""}</button>`; }).join("")}</div>`;
+    }
+    return `<div class="opts ${it.k === "bluff" ? "two" : "wide"}" role="group" aria-label="Answers">${q.o.map((o, a) => {
+      const cut = r.cut?.includes(a), cls = res ? (a === q.a ? "good" : a === s ? "bad" : "") : cut ? "cut" : "";
+      return `<button class="opt ${cls}" data-do="pick" data-k="o${a}" data-a="${a}" aria-pressed="${s === a}"${res || cut ? " disabled" : ""}><span class="bub">${L[a]}</span><span>${esc(o)}</span>${res && a === q.a ? "<em>Right answer</em>" : res && a === s ? "<em>Your answer</em>" : ""}</button>`;
+    }).join("")}</div>`;
+  }
+  function footOf(it, r) {
+    const res = r.res, q = it.q;
+    if (!res) {
+      if (it.k === "card") return `<div class="lfoot"><div class="lin"><span></span><button class="btn go" data-do="continue" data-k="go">${it.worked ? "Give me one like it" : "Hide them and ask me"}</button></div></div>`;
+      if (it.k === "match") return `<div class="lfoot"><div class="lin"><p class="soft">${r.sel?.l !== undefined || r.sel?.r !== undefined ? "Now tap its pair." : "Tap one, then tap its pair."}</p></div></div>`;
+      return `<div class="lfoot"><div class="lin"><button class="btn line" data-do="skip-task">I don't know</button><button class="btn go" data-do="check" data-k="go"${isReady(it, r.sel) ? "" : " disabled"}>Check</button></div></div>`;
+    }
+    const id = r.queue[r.i], f = q && (q.full || q), text = busy === "help" ? partial : r.help[id]?.text;
+    const why = it.k === "order" ? "The year is beside each one." : q ? (it.k === "bluff" && q.a ? "The truth: " : "") + q.why : "";
+    return `<div class="lfoot ${res.ok ? "good" : "bad"}${popped ? "" : " rise"}"><div class="lin"><div class="fb" role="status"><h2>${esc(res.line)}</h2>
+        ${!res.ok && q && it.k !== "bluff" ? `<p><b>Answer: ${esc(q.o[q.a])}</b></p>` : ""}${why ? `<p>${esc(why)}</p>` : ""}${res.again ? `<p class="small">This one comes back at the end.</p>` : ""}
+        ${text !== undefined && (text || busy === "help") ? `<div class="msg help" id="partial">${text ? md(text) : "<p>Let me think…</p>"}</div>` : ""}${problem ? `<p role="alert">${esc(problem)}</p>` : ""}
+        ${f ? `<div class="more">${live() ? (busy === "help" ? `<button class="link" data-do="stop">Stop</button>` : `<button class="link" data-do="help" data-id="simple">Explain it simply</button><button class="link" data-do="help" data-id="trick">Give me a memory trick</button>`) : `<a class="link" target="_blank" rel="noopener" href="${esc(claudeLink(asText(f, it.k === "choice" ? r.sel ?? -1 : -1)))}">Ask Claude why</a>`}</div>` : ""}</div>
+      <button class="btn go" data-do="continue" data-k="go">Continue</button></div></div>`;
+  }
+  function lessonView() {
+    const r = store.round;
+    if (r.phase === "end") return endView(r);
+    const id = r.queue[r.i], it = r.items[id], res = r.res, q = it.q, rest = new Set(r.queue.slice(r.i + (res ? 1 : 0)));
+    const left = r.items.filter((_, k) => !rest.has(k)).length;
+    const head = it.k === "card" ? (it.worked ? `<h1 tabindex="-1">Here is one done for you</h1>${worked(it.worked)}` : `<h1 tabindex="-1">Read these, then I hide them</h1><ol class="three">${it.facts.map(f => `<li>${esc(f)}</li>`).join("")}</ol>`)
+      : it.k === "match" ? `<h1 tabindex="-1">Tap the matching pairs</h1>` : it.k === "order" ? `<h1 tabindex="-1">Tap these in order, oldest first</h1>`
+        : `${it.k === "bluff" ? "<p>True, or am I bluffing?</p>" : ""}<h1 tabindex="-1" class="ask">${esc(q.q)}</h1>${statements(q)}`;
+    const tag = r.tries[id] && !res ? "You missed this one earlier" : it.k === "type" ? "Type the answer" : r.run >= 3 && !res ? `${r.run} right in a row` : r.type === "test" ? "Unit test: get 8 right to pass" : r.ai ? "Claude wrote this one just now, so check it in your book" : r.name;
+    return `<div class="lesson" style="${ink(r.ink)}">
+      <div class="ltop"><button class="shut" data-do="leave" aria-label="Leave this lesson">${CROSS}</button><div class="dots" role="img" aria-label="${left} of ${r.items.length} done">${r.items.map((_, k) => `<i class="${!rest.has(k) ? (r.type === "test" && r.first[k] !== 1 ? "no" : "yes") : k in r.first ? "back" : ""}${k === id && !res ? " now" : ""}"></i>`).join("")}</div></div>
+      <section class="task"><p class="tagline">${esc(tag)}</p>
+        <div class="scene${(q?.q.length || 0) + String(q?.st || "").length > 170 ? " long" : ""}">${pal(res ? (res.ok ? "happy" : res.skip ? "think" : "oops") : it.k === "bluff" ? "sly" : "idle")}${bubble(head)}</div>
+        ${it.k === "card" ? "" : bodyOf(it, r)}
+        ${r.half && !res && it.k === "choice" ? `<button class="link" data-do="half">Strike out two wrong answers (once)</button>` : ""}
+      </section>${footOf(it, r)}</div>`;
+  }
+  function endView(r) {
+    const bad = Object.entries(r.first).filter(([, how]) => how !== 1).map(([id]) => r.items[id]), qs = bad.filter(x => x.q).map(x => x.q.full || x.q);
+    const title = r.type === "test" ? (r.pass ? "You finished the unit!" : `${r.right} of ${r.total}. You need 8 to pass.`) : r.node ? "Lesson done!" : r.line.t;
+    return `<div class="lesson end" style="${ink(r.ink)}"><section class="task">
+        <div class="scene">${pal(r.pass && r.line.got >= .4 ? "happy" : "oops")}${bubble(`<h1 tabindex="-1" class="say">${esc(title)}</h1>${r.node ? `<p>${esc(r.line.t)}</p>` : ""}`)}</div>
+        ${race(r.points)}
+        <dl class="tiles"><div><dt>Points</dt><dd>+${r.points}</dd></div><div><dt>Right first time</dt><dd>${r.right} of ${r.total}</dd></div><div><dt>Best run</dt><dd>${r.best}</dd></div></dl>
+        <section class="sheet pad${r.goalNow ? " reached" : ""}">${today()}</section>
+        ${qs.length ? `<details class="sheet pad"><summary>See ${qs.length === 1 ? "the one" : `the ${qs.length}`} you missed</summary><ul class="missed">${qs.map(f => `<li><p>${esc(f.q)}</p>${statements(f)}<p><b>${esc(f.o[f.a])}</b></p><p class="soft">${esc(f.why)}</p></li>`).join("")}</ul></details>` : ""}
+      </section>
+      <div class="lfoot"><div class="lin"><button class="btn line" data-do="again">${r.type === "test" && !r.pass ? "Try the test again" : r.node ? "Do it again" : "Another round"}</button><button class="btn go" data-do="home" data-k="go">${r.node ? "Continue" : "Back to my path"}</button></div></div></div>`;
+  }
+
+  /* ---------- practice ---------- */
+  function practiceView() {
+    const wrong = store.mistakes.length, game = (id, name, text, attrs) => `<button class="opt" ${attrs || `data-do="play" data-id="${id}"`}><span class="bub"></span><span><b>${name}</b>${text}</span></button>`;
+    return `${kinds("practice")}<section class="stack"><h1 tabindex="-1">Practise with Bindu</h1><div class="opts games">
+        ${wrong ? game("", `Fix my ${wrong > 1 ? plural(wrong, "wrong answer") : "wrong answer"}`, "Get one right and it leaves the list.", 'data-do="mistakes"') : ""}
+        ${game("quiz", "Quick quiz", "Five questions, mixed for your exam.")}${game("bluff", "Catch my bluff", "I say five things. Some are lies.")}${game("learn", "Teach me something", "Read it, then I hide it and ask you.")}</div></section>
+      <section class="stack"><h2>Ten questions on one topic</h2><div class="topics">${Make.topics.map(t => `<button class="btn line" data-do="topic" data-id="${t}">${topicName(t)}</button>`).join("")}</div></section>
       ${live() ? `<section class="stack"><h2>Quiz me on any topic</h2><p class="soft">Name a topic, and Claude writes five new questions for Bindu to ask you.</p>
-        <form data-form="make" class="composer"><label class="hide" for="topic">Topic</label><input type="text" id="topic" name="topic" maxlength="100" placeholder="Monsoon, simple interest, Ahom kings" required autocomplete="off"><button class="btn" type="${busy === "make" ? "button" : "submit"}"${busy === "make" ? ' data-do="stop"' : ""}>${busy === "make" ? "Stop" : "Make the quiz"}</button></form>${busy === "make" ? `<p role="status">Writing your questions…</p>` : note ? `<p role="status">${esc(note)}</p>` : ""}</section>` : ""}
-      <section class="stack"><h2>When you are ready for the real thing</h2><div class="row"><a class="btn line" href="#mocks">Take a timed mock test</a><a class="btn line" href="#papers">Try a real past paper</a><a class="btn line" href="#progress">See my progress</a></div></section></div>`;
+        <form data-form="make" class="composer"><label class="hide" for="topic">Topic</label><input type="text" id="topic" name="topic" maxlength="100" placeholder="Monsoon, simple interest, Ahom kings" required autocomplete="off"><button class="btn" type="${busy === "make" ? "button" : "submit"}"${busy === "make" ? ' data-do="stop"' : ""}>${busy === "make" ? "Stop" : "Make the quiz"}</button></form>${busy === "make" ? `<p role="status">Writing your questions…</p>` : note ? `<p role="status">${esc(note)}</p>` : ""}</section>` : ""}`;
   }
   let note = "";
 
-  function roundView(r) {
-    const q = r.qs[r.i], n = r.qs.length, mine = r.picks[r.i], done = mine !== undefined, bluff = r.kind === "bluff";
-    const right = r.picks.filter((p, i) => p === r.qs[i].a).length;
-    const ticks = `<div class="ticks"><span class="dots" role="img" aria-label="${right} right out of ${r.picks.length} answered">${r.qs.map((x, k) => { const p = r.picks[k]; return `<span class="bub ${p === undefined ? (k === r.i && r.phase === "ask" ? "now" : "") : p === x.a ? "yes" : "no"}">${p === undefined ? k + 1 : p === x.a ? "✓" : p < 0 ? "–" : "✕"}</span>`; }).join("")}</span><span>${esc(r.name)}</span><button class="link" data-do="home">Stop</button></div>`;
-    if (r.phase === "learn") {
-      const w = r.lesson.worked;
-      return stage("happy", ticks + bubble(w ? `<h1 tabindex="-1" class="say">Here is one done for you</h1><p class="q-text">${esc(w.q)}</p>${statements(w)}<p><b>Answer: ${esc(w.o[w.a])}.</b> ${esc(w.why)}</p>` : `<h1 tabindex="-1" class="say">Read these three</h1><ol class="three">${r.lesson.facts.map(f => `<li>${esc(f)}</li>`).join("")}</ol><p>Say each one aloud once. Then I hide them.</p>`)
-        + `<div class="row"><button class="btn" data-do="learned" data-k="next">${w ? "Give me three like it" : "Hide them and ask me"}</button><button class="btn line" data-do="play" data-id="learn">Something else</button></div>`);
-    }
-    if (r.phase === "end") {
-      const bad = r.qs.map((x, i) => ({ x, i })).filter(({ x, i }) => r.picks[i] !== x.a);
-      return stage(r.line.got >= .4 ? "happy" : "oops", ticks + bubble(`<h1 tabindex="-1" class="say">${right} out of ${n}. ${esc(r.line.t)}</h1><p>${bad.length ? `I saved the ${bad.length === 1 ? "one" : bad.length} you missed, so we can try ${bad.length === 1 ? "it" : "them"} again.` : "Nothing to fix this time."}${streak() > 1 ? ` That is day ${streak()} in a row.` : ""}</p>`)
-        + `<div class="row"><button class="btn" data-do="again" data-k="next">Another round</button>${bad.length ? `<button class="btn line" data-do="fix-round">Try the missed ones again</button>` : ""}<button class="btn line" data-do="home">Do something else</button></div>
-        ${bad.length ? `<ul class="missed">${bad.map(({ x }) => { const f = x.full || x; return `<li><p>${esc(f.q)}</p>${statements(f)}<p><b>${esc(f.o[f.a])}</b></p><p class="soft">${esc(f.why)}</p></li>`; }).join("")}</ul>` : ""}`);
-    }
-    const opts = `<div class="opts ${bluff ? "two" : "wide"}" role="group" aria-label="Answers">${q.o.map((o, a) => {
-      const cut = r.cut[r.i]?.includes(a), cls = done ? (a === q.a ? "good" : a === mine ? "bad" : "") : cut ? "cut" : "";
-      return `<button class="opt ${cls}" data-do="pick" data-k="o${a}" data-a="${a}" aria-pressed="${mine === a}"${done || cut ? " disabled" : ""}><span class="bub">${L[a]}</span><span>${esc(o)}</span>${done && a === q.a ? "<em>Right answer</em>" : done && a === mine ? "<em>Your answer</em>" : ""}</button>`;
-    }).join("")}</div>`;
-    if (!done) return stage(bluff ? "sly" : "idle", ticks + bubble(`${bluff ? "<p>True, or am I bluffing?</p>" : r.kind === "learn" && !r.lesson.worked ? "<p>No peeking.</p>" : ""}<h1 tabindex="-1" class="ask">${esc(q.q)}</h1>${statements(q)}`) + opts
-      + `<div class="row">${r.half && q.o.length === 4 ? `<button class="btn line" data-do="half">Strike out two (once a round)</button>` : ""}${bluff ? "" : `<button class="btn line" data-do="pick" data-a="-1">I don't know</button>`}</div>${r.ai ? `<p class="fine">Claude wrote this question just now. If it looks wrong, check your book.</p>` : ""}`);
-    const f = q.full || q, h = r.help[r.i], text = busy === "help" ? partial : h?.text;
-    const ways = [["simple", "Explain it simply"], ["trick", "Give me a memory trick"]];
-    return stage(mine === q.a ? "happy" : mine < 0 ? "think" : "oops", ticks + bubble(`<h1 tabindex="-1" class="say">${esc(r.line.t)}</h1>${q.why ? `<p>${bluff && q.a ? "The truth: " : ""}${esc(q.why)}</p>` : ""}
-        ${text !== undefined && (text || busy === "help") ? `<div class="msg help" id="partial" aria-live="polite">${text ? md(text) : "<p>Let me think…</p>"}</div>` : ""}${problem ? `<p class="t-bad" role="alert">${esc(problem)}</p>` : ""}`)
-      + `<div class="row"><button class="btn" data-do="r-next" data-k="next">${r.i + 1 < n ? "Next question" : "See how I did"}</button>${live() ? (busy === "help" ? `<button class="btn line" data-do="stop">Stop</button>` : ways.map(([k, t]) => `<button class="btn line" data-do="help" data-id="${k}">${t}</button>`).join("")) : `<a class="btn line" target="_blank" rel="noopener" href="${esc(claudeLink(asText(f, bluff ? -1 : mine)))}">Ask Claude why</a>`}</div>
-      <div class="asked"><p>${esc(q.q)}</p>${statements(q)}</div>${opts}`);
-  }
-
-  function chatView() {
-    const last = store.chat[store.chat.length - 1], more = live() && !busy && last?.role === "assistant";
-    return stage(busy === "chat" ? "think" : "idle", `<div class="ticks"><span>Our chat</span><button class="link" data-do="home">Back to the games</button></div><h1 tabindex="-1" class="hide">Chat with Bindu</h1>
+  /* ---------- asking Claude ---------- */
+  const composer = hint => `<form class="composer" data-form="ask"><label class="hide" for="q">Your question</label><textarea id="q" name="q" rows="1" maxlength="6000" data-change="draft" placeholder="${hint}">${esc(store.draft)}</textarea><button class="btn" type="submit"${busy ? " disabled" : ""}>Ask</button></form>
+    <p class="fine">${live() ? "Answers come from Claude, on your own Claude account. It can be wrong, so check facts in your book." : "Your question opens in Claude, a free AI assistant, in a new tab. The games work right here, with no sign-in."}</p>`;
+  function askView() {
+    const last = store.chat[store.chat.length - 1], talking = store.chat.length || busy === "chat", more = live() && !busy && last?.role === "assistant";
+    const idea = t => (live() ? `<button class="opt" data-do="ask-this" data-text="${esc(t)}"><span class="bub"></span><span>${esc(t)}</span></button>` : `<a class="opt" target="_blank" rel="noopener" href="${esc(claudeLink(t))}"><span class="bub"></span><span>${esc(t)}</span></a>`);
+    return stage(busy === "chat" ? "think" : "idle", `${talking ? `<h1 tabindex="-1" class="hide">Chat with Bindu</h1>
       <div class="chat" aria-label="Conversation">${store.chat.map(m => (m.role === "user" ? `<div class="msg me">${esc(m.shown || m.content)}</div>` : `<div class="msg ai">${md(m.content)}${m.sources?.length ? `<p class="small">Sources: ${m.sources.map(s => out(s.url, esc(s.title || s.url))).join(", ")}</p>` : ""}</div>`)).join("")}${busy === "chat" ? `<div class="msg ai" id="partial" aria-live="polite">${partial ? md(partial) : "<p>Let me think…</p>"}</div>` : ""}</div>
-      ${more ? `<div class="chips">${["Make it simpler", "Give me an example", "Give me a memory trick", "Quiz me on this"].map(t => `<button class="chip" data-do="starter">${t}</button>`).join("")}</div>` : ""}
-      ${problem ? `<p class="oops-text" role="alert">${esc(problem)}</p>` : ""}${composer("Ask the next question")}
-      <div class="row">${busy === "chat" ? `<button class="btn line" data-do="stop">Stop</button>` : `${Tutor.canSearch ? `<button class="btn line" data-do="search">Search the web and answer</button>` : ""}<button class="link" data-do="clear-chat">Clear this chat</button>`}</div>`, "talking");
+      ${more ? `<div class="chips">${["Make it simpler", "Give me an example", "Give me a memory trick", "Quiz me on this"].map(t => `<button class="chip" data-do="starter">${t}</button>`).join("")}</div>` : ""}`
+      : `${bubble(`<h1 tabindex="-1" class="say">Ask me anything</h1><p>A topic you don't get, a sum you can't solve, or a plan for the month.</p>`)}<div class="opts wide">${starters().map(idea).join("")}</div>`}
+      ${problem ? `<p class="oops-text" role="alert">${esc(problem)}</p>` : ""}${composer(talking ? "Ask the next question" : "Type your question")}
+      ${talking ? `<div class="row">${busy === "chat" ? `<button class="btn line" data-do="stop">Stop</button>` : `${Tutor.canSearch ? `<button class="btn line" data-do="search">Search the web and answer</button>` : ""}<button class="link" data-do="clear-chat">Clear this chat</button>`}</div>` : ""}`, talking ? "talking" : "");
   }
-
-  /* asking Claude */
   let stopper = null;
+  const redraw = () => { if (["ask", "lesson", "practice"].includes(page)) route(true); };
   const showText = () => { let wait = false; return t => { partial = t; if (!wait) { wait = true; requestAnimationFrame(() => { wait = false; const el = $("#partial"); if (el && busy) el.innerHTML = md(partial); }); } }; };
   async function ask(text, { search, full } = {}) {
     text = text.trim();
     if (!text || busy) return;
     if (!live()) { window.open(claudeLink(full || text), "_blank", "noopener"); store.draft = ""; save(); poke = "I opened that in Claude for you."; return route(true); }
-    closeRound(); screen = "chat";
-    store.chat.push({ role: "user", content: full || text, shown: text }); store.draft = ""; busy = "chat"; partial = ""; problem = ""; save(); go("#tutor");
+    store.chat.push({ role: "user", content: full || text, shown: text }); store.draft = ""; busy = "chat"; partial = ""; problem = ""; save(); go("#ask");
     $("#partial")?.scrollIntoView({ block: "center" });
     stopper = new AbortController();
     try {
@@ -455,23 +641,21 @@
       store.chat.push({ role: "assistant", content: res.text + (res.cut ? "\n\n(The answer was cut short. Ask me to go on.)" : ""), sources: res.sources });
     } catch (err) {
       if (stopper.signal.aborted && partial) store.chat.push({ role: "assistant", content: partial + "\n\n(Stopped.)" });
-      else { store.chat.pop(); store.draft = text; if (!stopper.signal.aborted) problem = Tutor.explain(err); if (!store.chat.length) screen = "home"; }
+      else { store.chat.pop(); store.draft = text; if (!stopper.signal.aborted) problem = Tutor.explain(err); }
     }
     store.chat = store.chat.slice(-30);
-    busy = null; partial = ""; save();
-    if (page === "tutor") route(true);
+    busy = null; partial = ""; save(); redraw();
   }
   async function help(way) {
-    const r = store.round, i = r?.i, q = r && (r.qs[i].full || r.qs[i]);
+    const r = store.round, id = r?.queue[r.i], it = r?.items[id], q = it?.q && (it.q.full || it.q);
     if (!q || busy) return;
     busy = "help"; partial = ""; problem = ""; route(true);
     stopper = new AbortController();
     try {
-      const res = await Tutor.chat([{ role: "user", content: `${asText(q, r.kind === "bluff" ? -1 : r.picks[i])} ${way === "trick" ? "Give me one short memory trick for it, two or three sentences." : "Explain it as if I am twelve, in under 80 words."} Do not end with a question.` }], info(), { signal: stopper.signal, onText: showText() });
-      r.help[i] = { text: res.text };
-    } catch (err) { if (!stopper.signal.aborted) problem = Tutor.explain(err); else if (partial && store.round === r) r.help[i] = { text: partial }; }
-    busy = null; partial = ""; save();
-    if (page === "tutor") route(true);
+      const res = await Tutor.chat([{ role: "user", content: `${asText(q, it.k === "choice" ? r.sel ?? -1 : -1)} ${way === "trick" ? "Give me one short memory trick for it, two or three sentences." : "Explain it as if I am twelve, in under 80 words."} Do not end with a question.` }], info(), { signal: stopper.signal, onText: showText() });
+      r.help[id] = { text: res.text };
+    } catch (err) { if (!stopper.signal.aborted) problem = Tutor.explain(err); else if (partial && store.round === r) r.help[id] = { text: partial }; }
+    busy = null; partial = ""; save(); redraw();
   }
   async function makeSet(topic) {
     if (busy || !topic) return;
@@ -483,47 +667,63 @@
       if (qs.length >= 3) return play("quiz", { qs, ai: true, name: `Quiz: ${topic}` });
       note = "The questions did not come out right. Try again, or name the topic in another way.";
     } catch (err) { busy = null; note = stopper.signal.aborted ? "" : Tutor.explain(err); }
-    if (page === "tutor") route(true);
+    redraw();
   }
   // Bindu's line at the top of another page.
   const aside = (mood, text, button = "") => `<section class="says">${Bindu.draw(mood, store.style)}<div class="bubble"><p>${text}</p>${button ? `<div class="row">${button}</div>` : ""}</div></section>`;
   const askLink = (label, text) => (live() ? `<button class="btn line" data-do="ask-this" data-text="${esc(text)}">${label}</button>` : `<a class="btn line" target="_blank" rel="noopener" href="${esc(claudeLink(text))}">${label}</a>`);
 
-  /* ---------- progress ---------- */
+  /* ---------- progress and settings ---------- */
   function progressView() {
-    const by = totals(), tests = store.attempts.filter(a => a.kind !== "practice"), done = store.attempts.reduce((n, a) => n + a.right + a.wrong, 0);
+    const by = totals(), tests = store.attempts.filter(a => a.kind !== "practice"), done = store.attempts.reduce((n, a) => n + a.right + a.wrong, 0), list = units().flatMap(u => u.nodes), filled = list.filter(n => isDone(n.id)).length;
     const weak = Object.entries(by).filter(x => x[1][1] >= 5).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1])[0];
     const topicOf = s => (Make.topics.includes(s) ? s : "General knowledge"), low = weak && weak[1][0] / weak[1][1] < .8;
-    if (!store.attempts.length) return `<section class="stack"><h1 tabindex="-1">Your progress</h1><p style="max-width:60ch">Nothing here yet. Your marks and weak subjects show up once you have answered some questions.</p></section>${aside("happy", "Five questions with me, and this page wakes up.", `<button class="btn" data-do="play" data-id="quiz">Quiz me</button><button class="btn line" data-do="mock" data-id="ssc" data-size="short">Take a 12-minute test</button>`)}`;
-    return `<section class="stack"><h1 tabindex="-1">${plural(done, "question")} answered so far</h1><p>${tests.length ? `${plural(tests.length, "test")} finished. ` : ""}${weak ? `Your weakest subject is ${esc(weak[0])}, at ${Math.round(100 * weak[1][0] / weak[1][1])}%.` : "Answer a few more to see your weak subjects."}</p></section>
+    const settings = `<section class="sheet pad"><h2>Settings</h2><div class="sets">${examPick()}${pickOne("Daily goal", "aim", PLANS.map(([n, t]) => [n, t]), store.aim)}
+        ${pickOne("Bindu's style", "style", Object.entries(Bindu.STYLES).map(([k, v]) => [k, v.name]), store.style)}${pickOne("Claude answers in", "lang", Object.entries(LANGS).map(([k, v]) => [k, v[0]]), store.lang)}
+        ${pickOne("Look", "look", [["", "Same as my device"], ["light", "Light"], ["dark", "Dark"]], store.look)}${pickOne("Sounds", "sound", [[true, "On"], [false, "Off"]], store.sound ?? !!window.PHONE)}</div></section>`;
+    return `<section class="stack"><h1 tabindex="-1">${done ? `${plural(done, "question")} answered so far` : "Your progress"}</h1><p style="max-width:60ch">${filled} of ${list.length} lessons done on your path. ${tests.length ? `${plural(tests.length, "test")} finished. ` : ""}${low ? `Your weakest subject is ${esc(weak[0])}, at ${Math.round(100 * weak[1][0] / weak[1][1])}%.` : weak ? "Every subject you have tried is at 80% or better." : "Answer a few more questions to see your weak subjects."}</p></section>
+      <div class="pairup"><section class="sheet pad"><h2>Today</h2>${today()}</section>${settings}</div>
       ${weak ? aside(low ? "think" : "happy", low ? `Let's work on ${esc(weak[0])} together.` : "Even your weakest subject looks good. Shall we keep it that way?", `<button class="btn" data-do="topic" data-id="${esc(topicOf(weak[0]))}">Ten questions on ${esc(topicOf(weak[0]))}</button>${store.mistakes.length ? `<button class="btn line" data-do="mistakes">Fix my ${store.mistakes.length > 1 ? plural(store.mistakes.length, "wrong answer") : "wrong answer"}</button>` : ""}`) : ""}
       ${Object.keys(by).length ? `<section><h2 style="margin-bottom:10px">By subject, weakest first</h2>${subjects(by)}</section>` : ""}
-      <section><h2 style="margin-bottom:6px">Tests and practice</h2><table class="table"><thead><tr><th>Date</th><th>Test</th><th class="num">Marks</th></tr></thead><tbody>${store.attempts.slice(0, 30).map(a => `<tr><td>${new Date(a.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</td><td>${esc(a.name)}<br><span class="soft small">${a.right} right, ${a.wrong} wrong, ${a.blank} blank</span></td><td class="num">${num(a.marks)} / ${num(a.max)}</td></tr>`).join("")}</tbody></table></section>
-      <section><button class="link" data-do="reset">Delete all my results</button></section>`;
+      ${store.attempts.length ? `<section><h2 style="margin-bottom:6px">Lessons, games and tests</h2><table class="table"><thead><tr><th>Date</th><th>What you did</th><th class="num">Marks</th></tr></thead><tbody>${store.attempts.slice(0, 30).map(a => `<tr><td>${new Date(a.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</td><td>${esc(a.name)}<br><span class="soft small">${a.right} right, ${a.wrong} wrong, ${a.blank} blank</span></td><td class="num">${num(a.marks)} / ${num(a.max)}</td></tr>`).join("")}</tbody></table></section>
+      <section><button class="link" data-do="reset">Delete all my results</button></section>` : ""}`;
   }
 
   /* ---------- pages ---------- */
-  const PAGES = { dates: datesView, papers: papersView, mocks: mocksView, tutor: tutorView, progress: progressView, test: testView, result: resultView };
-  const TITLES = { dates: "Dates", papers: "Past papers", mocks: "Mock tests", tutor: "Bindu", progress: "Progress", test: "Test", result: "Result" };
+  const PAGES = { tutor: homeView, lesson: lessonView, practice: practiceView, ask: askView, dates: datesView, papers: papersView, mocks: mocksView, progress: progressView, test: testView, result: resultView };
+  const TITLES = { dates: "Dates", papers: "Past papers", mocks: "Mock tests", practice: "Practice", ask: "Ask Bindu", lesson: "Lesson", progress: "Progress", test: "Test", result: "Result" };
+  const TAB = { lesson: "tutor", mocks: "practice", papers: "practice", test: "practice", result: "practice" };
   let page = "";
   function strip() {
-    const r = store.run, el = $("#running"), show = running() && !r.waiting && r.kind !== "practice" && page !== "test";
-    el.hidden = !show;
-    if (show) el.innerHTML = `<div class="row"><span>${esc(r.name)}${r.endAt ? `: <span data-clock></span> left` : ""}</span><a href="#test">Go back to the test</a></div>`;
+    const r = store.run, el = $("#running"), test = running() && !r.waiting && page !== "test", half = store.round && !store.round.phase && page !== "lesson";
+    el.hidden = !test && !half;
+    if (test) el.innerHTML = `<div class="row"><span>${esc(r.name)}${r.endAt ? `: <span data-clock></span> left` : ""}</span><a href="#test">Go back to the test</a></div>`;
+    else if (half) el.innerHTML = `<div class="row"><span>${esc(store.round.name)}</span><a href="#lesson">Go back to it</a></div>`;
     tick();
   }
   function route(same) {
     const h = location.hash.slice(1), to = PAGES[h] ? h : "tutor", stay = same === true || to === page;
+    if (to === "lesson" && !store.round) return home();
     const k = document.activeElement?.dataset?.k, field = document.activeElement?.name, y = scrollY;
-    if (page === "tutor" && to !== "tutor") { screen = "home"; poke = ""; problem = ""; popped = false; }
+    if (to !== page) { poke = ""; problem = ""; popped = false; openNode = ""; }
+    if (to !== "lesson" && store.round?.phase) { store.round = null; save(); }
     page = to;
-    view.classList.toggle("wide-page", to === "tutor");
+    const wide = ["lesson", "ask", "tutor"].includes(to);
+    view.classList.toggle("wide-page", wide);
+    document.body.classList.toggle("focus", to === "lesson" || (to === "tutor" && !store.ready));
     view.innerHTML = PAGES[to]();
+    popped = true;
     document.title = to === "tutor" ? "Pariksha tutor" : `${TITLES[to]} | Pariksha tutor`;
-    const tab = to === "test" || to === "result" ? ((to === "test" ? store.run : store.last)?.kind === "paper" ? "papers" : "mocks") : to;
-    for (const a of document.querySelectorAll(".tabs a")) a.toggleAttribute("aria-current", a.hash === "#" + tab), a.hash === "#" + tab && a.setAttribute("aria-current", "page");
+    for (const a of document.querySelectorAll(".tabs a")) if (a.hash === "#" + (TAB[to] || to)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    stats(); paint();
     if (stay) { scrollTo(0, y); const back = k ? $(`[data-k="${CSS.escape(k)}"]`) : field ? $(`[name="${CSS.escape(field)}"]`) : null; back?.focus({ preventScroll: true }); }
-    else { scrollTo(0, 0); if (started) $("h1", view)?.focus({ preventScroll: true }); }
+    else {
+      scrollTo(0, 0);
+      if (started) $("h1", view)?.focus({ preventScroll: true });
+      // After a lesson, show the circle that has just been filled. Otherwise start at the race.
+      if (to === "tutor" && justDone) $(".node.fresh")?.scrollIntoView({ block: "center" });
+      justDone = "";
+    }
     strip();
   }
   let started = false;
@@ -544,19 +744,39 @@
     "remove-own": el => { store.own = store.own.filter(o => o.id !== el.dataset.id); save(); route(true); },
     paper: el => startPaper(PAPERS.find(p => p.id === el.dataset.id)),
     mock: el => startMock(MOCKS.find(m => m.id === el.dataset.id), el.dataset.size),
+    setup: el => {
+      if (el.dataset.name === "goal") { store.goal = el.dataset.id; step = 1; popped = false; save(); route(true); scrollTo(0, 0); return $("h1", view).focus({ preventScroll: true }); }
+      store.aim = +el.dataset.id; store.ready = true; save(); play("node", { id: units()[0].nodes[0].id });
+    },
+    "setup-back": () => { step = 0; popped = false; route(true); $("h1", view).focus({ preventScroll: true }); },
+    node: el => { const id = el.dataset.id; if (el.classList.contains("next")) return play("node", { id }); openNode = openNode === id ? "" : id; route(true); $(".ncard")?.scrollIntoView({ block: "nearest" }); },
+    start: el => play("node", { id: el.dataset.id }),
+    "all-units": () => { allUnits = true; route(true); },
     topic: el => play("quiz", { topic: el.dataset.id, n: 10 }),
     mistakes: () => play("fix"),
     "fix-last": () => { const r = store.last; play("fix", { qs: r.qs.filter((q, i) => r.score.each[i] === "wrong") }); },
-    "fix-round": () => { const r = store.round; play("fix", { qs: r.qs.filter((q, i) => r.picks[i] !== q.a).map(q => q.full || q) }); },
     play: el => play(el.dataset.id),
-    again: () => { const r = store.round; play(r.kind === "fix" ? (store.mistakes.length ? "fix" : "quiz") : r.ai ? "quiz" : r.kind, { topic: r.topic, n: r.qs.length }); },
-    learned: () => { store.round.phase = "ask"; popped = false; save(); route(true); scrollTo(0, 0); $("h1", view)?.focus({ preventScroll: true }); },
-    pick: el => answer(+el.dataset.a),
-    half: () => { const r = store.round, q = r.qs[r.i], bad = [0, 1, 2, 3].filter(a => a !== q.a); bad.splice(Math.floor(Math.random() * 3), 1); r.cut[r.i] = bad; r.half = false; save(); route(true); },
-    "r-next": nextQuestion,
+    again: () => { const r = store.round; if (r.node) return play("node", { id: r.node }); play(r.kind === "fix" && !store.mistakes.length ? "quiz" : r.kind, { topic: r.topic, n: r.items.length }); },
+    pick: el => { const r = store.round; if (r.res) return; r.sel = +el.dataset.a; save(); route(true); },
+    place: el => { const r = store.round, k = +el.dataset.id, s = r.sel || []; r.sel = s.includes(k) ? s.filter(x => x !== k) : [...s, k]; save(); route(true); },
+    pair: el => {
+      const r = store.round, it = task(r), m = r.sel ||= { done: [], miss: [] }, side = el.dataset.side, other = side === "l" ? "r" : "l", id = +el.dataset.id;
+      m[side] = m[side] === id ? undefined : id;
+      if (m[side] !== undefined && m[other] !== undefined) {
+        const { l, r: right } = m; delete m.l; delete m.r;
+        if (l === right) { m.done.push(l); if (m.done.length === it.pairs.length) return check(); sound("good"); }
+        else { if (!m.miss.includes(l)) m.miss.push(l); m.bad = { l, r: right }; sound("bad"); setTimeout(() => { if (m.bad?.l === l && store.round === r) { delete m.bad; if (page === "lesson") route(true); } }, 650); }
+      }
+      save(); route(true);
+    },
+    check: () => check(),
+    "skip-task": () => check(true),
+    continue: carryOn,
+    leave: () => { const r = store.round; if (Object.keys(r.first).length) sure("Leave now? You will have to start this one again.", "Leave", home); else home(); },
+    half: () => { const r = store.round, q = task(r).q, bad = [0, 1, 2, 3].filter(a => a !== q.a); bad.splice(Math.floor(Math.random() * 3), 1); r.cut = bad; if (bad.includes(r.sel)) r.sel = null; r.half = false; save(); route(true); },
     help: el => help(el.dataset.id),
-    home: () => { if (busy) stopper?.abort(); closeRound(); screen = "home"; poke = ""; problem = ""; popped = false; save(); route(true); scrollTo(0, 0); $("h1", view)?.focus({ preventScroll: true }); },
-    chat: () => { screen = "chat"; popped = false; route(true); $(".composer")?.scrollIntoView({ block: "end" }); },
+    home,
+    look: el => { store.look = isDark() ? "light" : "dark"; save(); paint(); if (page === "progress") route(true); el.focus({ preventScroll: true }); },
     poke: () => { poke = Bindu.any(Bindu.POKES.filter(t => t !== poke)); route(true); $(".pal .bindu")?.classList.add("poked"); $(".poke")?.focus({ preventScroll: true }); },
     "ask-this": el => ask(el.dataset.text),
     clock: () => { const r = store.run; r.waiting = false; r.startedAt = Date.now(); r.endAt = Date.now() + r.minutes * 60000; save(); route(); },
@@ -570,12 +790,12 @@
     flag: () => { const r = store.run; if (r.flag[r.cur]) delete r.flag[r.cur]; else r.flag[r.cur] = true; save(); route(true); },
     finish: askFinish,
     filter: el => { filter = el.dataset.id; route(true); },
-    "ask-paper": el => { const r = store.last, i = +el.dataset.q; store.draft = `This is question ${i + 1} from ${r.name}. I marked ${L[r.ans[i]]}, but the official key says ${r.key[i]}. Please explain why.\n\nQuestion: (paste or type the question here)`; closeRound(); screen = "home"; save(); go("#tutor"); setTimeout(() => { const el = $("#q"); el?.focus(); el?.setSelectionRange(el.value.length - 33, el.value.length); }, 60); },
-    starter: el => ask(el.querySelector("span:last-child")?.textContent || el.textContent),
+    "ask-paper": el => { const r = store.last, i = +el.dataset.q; store.draft = `This is question ${i + 1} from ${r.name}. I marked ${L[r.ans[i]]}, but the official key says ${r.key[i]}. Please explain why.\n\nQuestion: (paste or type the question here)`; save(); go("#ask"); setTimeout(() => { const el = $("#q"); el?.focus(); el?.setSelectionRange(el.value.length - 33, el.value.length); }, 60); },
+    starter: el => ask(el.textContent),
     search: () => ask($("#q").value, { search: true }),
     stop: () => stopper?.abort(),
-    "clear-chat": () => { store.chat = []; problem = ""; screen = "home"; popped = false; save(); route(true); scrollTo(0, 0); },
-    reset: () => sure("Delete all results and saved wrong answers from this browser? This cannot be undone.", "Delete them", () => { store.attempts = []; store.mistakes = []; store.last = null; store.round = null; store.streak = null; save(); route(true); })
+    "clear-chat": () => { store.chat = []; problem = ""; popped = false; save(); route(true); scrollTo(0, 0); },
+    reset: () => sure("Delete your path, points, results and saved wrong answers from this browser? This cannot be undone.", "Delete them", () => { Object.assign(store, { attempts: [], mistakes: [], last: null, round: null, streak: null, path: {}, days: {} }); allUnits = false; save(); route(true); })
   };
   const toTop = () => { const b = $(".bar"); if (b && scrollY > b.offsetTop) scrollTo(0, view.offsetTop); };
   document.addEventListener("click", e => { const el = e.target.closest("[data-do]"); if (el && !el.disabled) DO[el.dataset.do]?.(el, e); });
@@ -586,16 +806,28 @@
     if (f === "own") { store.own.push({ id: "own" + Date.now(), exam: v.exam.trim(), date: v.date }); save(); route(true); }
     if (f === "ask") ask(v.q);
     if (f === "make") makeSet(v.topic.trim());
+    if (f === "type") check();
   });
   document.addEventListener("input", e => {
-    if (e.target.dataset.change === "draft") { store.draft = e.target.value; save(); }
+    const what = e.target.dataset.change;
+    if (what === "draft") { store.draft = e.target.value; save(); }
+    if (what === "typed") { const r = store.round; r.sel = e.target.value; save(); $('[data-k="go"]').disabled = !isReady(task(r), r.sel); }
   });
-  document.addEventListener("change", e => { if (e.target.dataset.change === "set") { store[e.target.name] = e.target.value; save(); route(true); } });
+  document.addEventListener("change", e => {
+    if (e.target.dataset.change !== "set") return;
+    const { name, value } = e.target;
+    store[name] = name === "aim" ? +value : name === "sound" ? value === "true" : value;
+    if (name === "goal") { allUnits = false; openNode = ""; }
+    save(); route(true);
+    if (name === "sound") sound("good");
+  });
   document.addEventListener("keydown", e => {
     if (e.target.id === "q" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); return e.target.form.requestSubmit(); }
-    if (e.ctrlKey || e.metaKey || e.altKey || $("#ask").open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !["tutor", "test"].includes(page)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || $("#ask").open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !["lesson", "test"].includes(page)) return;
     const a = "abcd".indexOf(e.key.toLowerCase());
     if (a >= 0) $(`.opt[data-a="${a}"]:not(:disabled)`)?.click();
+    // Enter checks the picked answer, even while the answer itself has the focus.
+    if (page === "lesson" && e.key === "Enter" && (!/^(BUTTON|A|SUMMARY)$/.test(e.target.tagName) || e.target.matches('.opt[aria-pressed="true"]'))) { e.preventDefault(); $('[data-k="go"]:not(:disabled)')?.click(); }
     if (page === "test" && e.key === "ArrowRight") $('[data-do="next"]')?.click();
     if (page === "test" && e.key === "ArrowLeft") $('[data-do="prev"]:not(:disabled)')?.click();
   });
@@ -604,5 +836,5 @@
   if (!location.hash) try { history.replaceState(null, "", "#tutor"); } catch { /* not allowed in this frame */ }
   route();
   started = true;
-  Tutor.ready.then(() => { if (page !== "test") route(true); });
+  Tutor.ready.then(() => { if (page !== "test" && page !== "lesson") route(true); });
 }

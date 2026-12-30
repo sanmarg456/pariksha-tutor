@@ -39,10 +39,12 @@ const Make = (() => {
   function facts(subject) {
     const list = [];
     for (const t of TABLES) if (t.subject === subject) for (const r of t.rows) list.push(() => fromTable(t, r));
-    for (const [s, q, a, w, why] of ONE) if (s === subject) list.push(() => build(s, q, a, w, why));
-    if (subject === "English") for (const [good, ...bad] of SPELLING) list.push(() => build("English", "Which spelling is correct?", good, bad, `The correct spelling is "${good}".`));
+    for (const q of ONE) if (q[0] === subject) list.push(() => single(q));
+    if (subject === "English") for (const w of SPELLING) list.push(() => spell(w));
     return list;
   }
+  const single = ([s, q, a, w, why]) => build(s, q, a, w, why);
+  const spell = ([good, ...bad]) => build("English", "Which spelling is correct?", good, bad, `The correct spelling is "${good}".`);
   const statement = ([s, stem, st, o, a, why]) => ({
     s, st: st.map(String), q: stem, o: [...o], a, why,
     ask: o === TWO ? "Which of these is correct?" : o === HOW ? (/^(How many|Through how many|In how many)/.test(stem) ? "" : "How many are correct?") : ""
@@ -296,7 +298,11 @@ const Make = (() => {
   };
   /* ---------- games with Bindu ---------- */
   const claim = (t, k, v) => (t.claim || t.why)(k, v);
-  // True facts, and facts with another row's answer swapped in.
+  // A true fact, or the same fact with another row's answer swapped in.
+  function bluff(t, row, honest) {
+    const others = t.rows.filter(r => r[1] !== row[1]), lie = t.near ? pick(others.sort((a, b) => Math.abs(a[1] - row[1]) - Math.abs(b[1] - row[1])).slice(0, 4)) : pick(others), truth = claim(t, row[0], row[1]);
+    return { s: t.subject, q: honest ? truth : claim(t, row[0], lie[1]), o: ["True", "Bluff"], a: honest ? 0 : 1, why: honest ? "" : truth, full: fromTable(t, row) };
+  }
   function bluffs(subjects, n) {
     const out = [], seen = new Set(), honest = shuffle(Array.from({ length: n }, (_, i) => (i < 2 ? true : i < 4 ? false : Math.random() < .5)));
     for (let tries = 0; out.length < n && tries < 500; tries++) {
@@ -305,9 +311,7 @@ const Make = (() => {
       const t = pick(tables), row = pick(t.rows), id = t.ask(row[0]);
       if (seen.has(id)) continue;
       seen.add(id);
-      const others = t.rows.filter(r => r[1] !== row[1]), lie = t.near ? pick(others.sort((a, b) => Math.abs(a[1] - row[1]) - Math.abs(b[1] - row[1])).slice(0, 4)) : pick(others);
-      const ok = honest[out.length], truth = claim(t, row[0], row[1]);
-      out.push({ s, q: ok ? truth : claim(t, row[0], lie[1]), o: ["True", "Bluff"], a: ok ? 0 : 1, why: ok ? "" : truth, full: fromTable(t, row) });
+      out.push(bluff(t, row, honest[out.length]));
     }
     return out;
   }
@@ -336,5 +340,5 @@ const Make = (() => {
     for (const s of sections) qs.splice(s.from, s.to - s.from, ...shuffle(qs.slice(s.from, s.to)));
     return { qs, sections };
   }
-  return { set, bluffs, lesson, one, GK, topics: Object.keys(sources), sources, maths, reasoning, facts, statement, relation, holds };
+  return { set, bluffs, bluff, claim, fromTable, single, spell, take, shuffle, pick, lesson, one, GK, topics: Object.keys(sources), sources, maths, reasoning, facts, statement, relation, holds };
 })();

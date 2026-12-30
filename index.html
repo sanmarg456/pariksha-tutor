@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <title>Pariksha tutor</title>
-<meta name="claude:search" content="A tutor for Indian government exams (UPSC, SSC, banking, APSC, ADRE) led by Bindu, a filled-in answer bubble with a face on a pink answer sheet. Bindu quizzes you, bluffs, teaches facts and methods, and answers questions with Claude. The app also has form and exam dates, 16 official past papers scored with the official keys, and timed mock tests.">
-<meta name="description" content="Bindu, an AI tutor for UPSC, SSC, banking, APSC and ADRE. Quizzes, bluffs and short lessons, with exam dates, official past papers and mock tests.">
+<meta name="claude:search" content="A daily practice app for Indian government exams (UPSC, SSC, banking, APSC, ADRE), built like a language-learning app: a path of short lessons, one task per screen, a daily goal, a streak and a weekly race against your own points from last week. The tutor is Bindu, a tiger cub. It is drawn in river teal with a coral accent, with a light mode (morning on the river) and a dark mode (moonlight). It also has exam dates, 16 official past papers scored with the official keys, timed mock tests and questions to Claude.">
+<meta name="description" content="Short daily lessons for UPSC, SSC, banking, APSC and ADRE with Bindu, an AI tutor. Plus exam dates, official past papers and mock tests.">
 <meta property="og:title" content="Pariksha tutor">
-<meta property="og:description" content="Meet Bindu, the answer bubble that quizzes you for Indian government exams.">
+<meta property="og:description" content="Short daily lessons for Indian government exams, with Bindu the tiger cub.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" id="bar-colour" content="#ffffff">
+<script>try { const look = JSON.parse(localStorage.getItem("pariksha-tutor-1")).look; if (look) document.documentElement.dataset.look = look; } catch { /* no saved choice */ }</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,11 +21,13 @@
   <a class="name" href="#tutor">Pariksha tutor</a>
   <nav class="tabs" aria-label="Main">
     <a href="#dates">Dates</a>
-    <a href="#papers">Papers</a>
-    <a href="#tutor" class="mid"><span id="face"></span>Tutor</a>
-    <a href="#mocks">Mocks</a>
+    <a href="#practice">Practice</a>
+    <a href="#tutor" class="mid"><span id="face"></span>Learn</a>
+    <a href="#ask">Ask</a>
     <a href="#progress">Progress</a>
   </nav>
+  <div id="stats"></div>
+  <button class="look" data-do="look"></button>
 </header>
 <div id="running" hidden></div>
 <main id="view" tabindex="-1"><p class="soft">Loading. This page needs JavaScript.</p></main>
@@ -37,6 +41,7 @@
 <script src="data/keys.js"></script>
 <script src="data/questions.js"></script>
 <script src="generate.js"></script>
+<script src="path.js"></script>
 <script src="score.js"></script>
 <script src="tutor.js"></script>
 <script src="bindu.js"></script>
