@@ -8,7 +8,7 @@
 // STATE   statement questions in the UPSC style: options stay in this order.
 
 const TABLES = [
-  { subject: "Polity", ask: k => `Which Article of the Constitution of India deals with ${k}?`, why: (k, v) => `${v} deals with ${k}.`, rows: [
+  { id: "articles", subject: "Polity", ask: k => `Which Article of the Constitution of India deals with ${k}?`, why: (k, v) => `${v} deals with ${k}.`, rows: [
     ["equality before law", "Article 14"], ["the abolition of untouchability", "Article 17"], ["freedom of speech and expression", "Article 19"],
     ["protection of life and personal liberty", "Article 21"], ["the right to free and compulsory education", "Article 21A"],
     ["the ban on child labour in factories and mines", "Article 24"], ["the right to move the Supreme Court to enforce fundamental rights", "Article 32"],
@@ -17,82 +17,82 @@ const TABLES = [
     ["the President's power to make ordinances", "Article 123"], ["the Comptroller and Auditor General", "Article 148"], ["the Finance Commission", "Article 280"],
     ["the Election Commission", "Article 324"], ["a proclamation of national emergency", "Article 352"], ["President's Rule in a state", "Article 356"],
     ["financial emergency", "Article 360"], ["the amendment of the Constitution", "Article 368"]] },
-  { subject: "Polity", ask: k => `Which Schedule of the Constitution of India covers ${k}?`, why: (k, v) => `The ${v} covers ${k}.`, rows: [
+  { id: "schedules", subject: "Polity", ask: k => `Which Schedule of the Constitution of India covers ${k}?`, why: (k, v) => `The ${v} covers ${k}.`, rows: [
     ["the names of the states and union territories", "First Schedule"], ["the sharing of Rajya Sabha seats among states", "Fourth Schedule"],
     ["the administration of tribal areas in Assam, Meghalaya, Tripura and Mizoram", "Sixth Schedule"], ["the Union, State and Concurrent Lists", "Seventh Schedule"],
     ["the recognised languages", "Eighth Schedule"], ["the anti-defection law", "Tenth Schedule"], ["the powers of panchayats", "Eleventh Schedule"], ["the powers of municipalities", "Twelfth Schedule"]] },
-  { subject: "History", ask: k => `In which year did this happen: ${k}?`, why: (k, v) => `${k[0].toUpperCase() + k.slice(1)}: ${v}.`, claim: (k, v) => `${k[0].toUpperCase() + k.slice(1)}${k.includes(",") ? "," : ""} ${/ (founded|hanged|signed)\b/.test(k) ? "" : "happened "}in ${v}.`, near: true, rows: [
+  { id: "years", subject: "History", ask: k => `In which year did this happen: ${k}?`, why: (k, v) => `${k[0].toUpperCase() + k.slice(1)}: ${v}.`, claim: (k, v) => `${k[0].toUpperCase() + k.slice(1)}${k.includes(",") ? "," : ""} ${/ (founded|hanged|signed)\b/.test(k) ? "" : "happened "}in ${v}.`, near: true, rows: [
     ["the Battle of Plassey", "1757"], ["the Battle of Buxar", "1764"], ["the Permanent Settlement of Bengal", "1793"], ["the first session of the Indian National Congress", "1885"],
     ["the Partition of Bengal by Curzon", "1905"], ["the founding of the Muslim League", "1906"], ["the Surat split of the Congress", "1907"], ["the Morley-Minto Reforms", "1909"],
     ["the Lucknow Pact", "1916"], ["the Champaran Satyagraha", "1917"], ["the Jallianwala Bagh massacre", "1919"], ["the Chauri Chaura incident", "1922"],
     ["the Dandi March", "1930"], ["the Poona Pact", "1932"], ["the start of the Quit India Movement", "1942"], ["the arrival of the Cabinet Mission", "1946"]] },
-  { subject: "History", ask: k => `Who wrote "${k}"?`, why: (k, v) => `"${k}" was written by ${v}.`, rows: [
+  { id: "books", subject: "History", ask: k => `Who wrote "${k}"?`, why: (k, v) => `"${k}" was written by ${v}.`, rows: [
     ["Arthashastra", "Kautilya"], ["The Discovery of India", "Jawaharlal Nehru"], ["Gitanjali", "Rabindranath Tagore"], ["Anandamath", "Bankim Chandra Chattopadhyay"],
     ["Hind Swaraj", "M. K. Gandhi"], ["Poverty and Un-British Rule in India", "Dadabhai Naoroji"], ["Harshacharita", "Banabhatta"], ["Abhijnanashakuntalam", "Kalidasa"],
     ["Mudrarakshasa", "Vishakhadatta"], ["Rajatarangini", "Kalhana"], ["Akbarnama", "Abul Fazl"], ["Annihilation of Caste", "B. R. Ambedkar"],
     ["Unhappy India", "Lala Lajpat Rai"], ["Gita Rahasya", "Bal Gangadhar Tilak"], ["India Wins Freedom", "Maulana Abul Kalam Azad"]] },
-  { subject: "Geography", ask: k => `On which river is the ${k} Dam built?`, why: (k, v) => `The ${k} Dam is on the ${v}.`, rows: [
+  { id: "dams", subject: "Geography", ask: k => `On which river is the ${k} Dam built?`, why: (k, v) => `The ${k} Dam is on the ${v}.`, rows: [
     ["Hirakud", "Mahanadi"], ["Bhakra", "Sutlej"], ["Tehri", "Bhagirathi"], ["Nagarjuna Sagar", "Krishna"], ["Sardar Sarovar", "Narmada"], ["Mettur", "Kaveri"],
     ["Idukki", "Periyar"], ["Ukai", "Tapi"], ["Ranjit Sagar", "Ravi"], ["Salal", "Chenab"], ["Pong", "Beas"], ["Polavaram", "Godavari"]] },
-  { subject: "Geography", ask: k => `In which state is ${k} National Park?`, why: (k, v) => `${k} National Park is in ${v}.`, rows: [
+  { id: "parks", subject: "Geography", ask: k => `In which state is ${k} National Park?`, why: (k, v) => `${k} National Park is in ${v}.`, rows: [
     ["Jim Corbett", "Uttarakhand"], ["Kanha", "Madhya Pradesh"], ["Gir", "Gujarat"], ["Ranthambore", "Rajasthan"], ["Silent Valley", "Kerala"], ["Bandipur", "Karnataka"],
     ["Simlipal", "Odisha"], ["Keibul Lamjao", "Manipur"], ["Namdapha", "Arunachal Pradesh"], ["Valmiki", "Bihar"], ["Betla", "Jharkhand"],
     ["Tadoba", "Maharashtra"], ["Nokrek", "Meghalaya"], ["Khangchendzonga", "Sikkim"], ["Kaziranga", "Assam"]] },
-  { subject: "Geography", ask: k => `The ${k} pass is in which state?`, why: (k, v) => `${k} is in ${v}.`, rows: [
+  { id: "passes", subject: "Geography", ask: k => `The ${k} pass is in which state?`, why: (k, v) => `${k} is in ${v}.`, rows: [
     ["Nathu La", "Sikkim"], ["Shipki La", "Himachal Pradesh"], ["Bomdi La", "Arunachal Pradesh"], ["Lipulekh", "Uttarakhand"], ["Palakkad", "Kerala"]] },
-  { subject: "Culture", ask: k => `${k} is a dance form of which state?`, why: (k, v) => `${k} comes from ${v}.`, rows: [
+  { id: "dances", subject: "Culture", ask: k => `${k} is a dance form of which state?`, why: (k, v) => `${k} comes from ${v}.`, rows: [
     ["Bharatanatyam", "Tamil Nadu"], ["Kathakali", "Kerala"], ["Kuchipudi", "Andhra Pradesh"], ["Sattriya", "Assam"], ["Garba", "Gujarat"], ["Bhangra", "Punjab"],
     ["Ghoomar", "Rajasthan"], ["Lavani", "Maharashtra"], ["Yakshagana", "Karnataka"], ["Cheraw", "Mizoram"], ["Hojagiri", "Tripura"], ["Wangala", "Meghalaya"]] },
-  { subject: "Science", ask: k => `What is the SI unit of ${k}?`, why: (k, v) => `The SI unit of ${k} is the ${v}.`, rows: [
+  { id: "si", subject: "Science", ask: k => `What is the SI unit of ${k}?`, why: (k, v) => `The SI unit of ${k} is the ${v}.`, rows: [
     ["force", "newton"], ["pressure", "pascal"], ["energy", "joule"], ["power", "watt"], ["electrical resistance", "ohm"], ["capacitance", "farad"], ["frequency", "hertz"],
     ["magnetic flux", "weber"], ["electric charge", "coulomb"], ["radioactivity", "becquerel"], ["luminous intensity", "candela"]] },
-  { subject: "Science", noBluff: true, ask: k => `A shortage of ${k} causes which disease?`, why: (k, v) => `A shortage of ${k} causes ${v}.`, rows: [
+  { id: "shortage", subject: "Science", noBluff: true, ask: k => `A shortage of ${k} causes which disease?`, why: (k, v) => `A shortage of ${k} causes ${v}.`, rows: [
     ["vitamin A", "night blindness"], ["vitamin B1", "beriberi"], ["vitamin B3", "pellagra"], ["vitamin C", "scurvy"], ["vitamin D", "rickets"], ["iodine", "goitre"], ["iron", "anaemia"]] },
-  { subject: "Science", ask: k => `What is the chemical name of ${k}?`, why: (k, v) => `${k[0].toUpperCase() + k.slice(1)} is ${v}.`, rows: [
+  { id: "chemicals", subject: "Science", ask: k => `What is the chemical name of ${k}?`, why: (k, v) => `${k[0].toUpperCase() + k.slice(1)} is ${v}.`, rows: [
     ["baking soda", "sodium bicarbonate"], ["quicklime", "calcium oxide"], ["slaked lime", "calcium hydroxide"], ["caustic soda", "sodium hydroxide"],
     ["marble", "calcium carbonate"], ["blue vitriol", "copper sulphate"], ["common salt", "sodium chloride"], ["washing soda", "sodium carbonate"]] },
-  { subject: "Science", ask: k => `What is the chemical symbol of ${k}?`, why: (k, v) => `The symbol of ${k} is ${v}.`, rows: [
+  { id: "symbols", subject: "Science", ask: k => `What is the chemical symbol of ${k}?`, why: (k, v) => `The symbol of ${k} is ${v}.`, rows: [
     ["sodium", "Na"], ["potassium", "K"], ["iron", "Fe"], ["gold", "Au"], ["silver", "Ag"], ["lead", "Pb"], ["tin", "Sn"], ["mercury", "Hg"], ["tungsten", "W"], ["antimony", "Sb"], ["copper", "Cu"]] },
-  { subject: "World", ask: k => `Where is the headquarters of the ${k}?`, why: (k, v) => `The ${k} is based in ${v}.`, rows: [
+  { id: "bodies", subject: "World", ask: k => `Where is the headquarters of the ${k}?`, why: (k, v) => `The ${k} is based in ${v}.`, rows: [
     ["World Health Organization", "Geneva"], ["International Monetary Fund", "Washington, D.C."], ["Asian Development Bank", "Manila"], ["New Development Bank", "Shanghai"],
     ["Asian Infrastructure Investment Bank", "Beijing"], ["International Atomic Energy Agency", "Vienna"], ["Food and Agriculture Organization", "Rome"], ["International Court of Justice", "The Hague"],
     ["SAARC secretariat", "Kathmandu"], ["ASEAN secretariat", "Jakarta"], ["UN Environment Programme", "Nairobi"], ["International Criminal Police Organization (Interpol)", "Lyon"]] },
-  { subject: "Banking", ask: k => `What does ${k} stand for?`, why: (k, v) => `${k} stands for ${v}.`, rows: [
+  { id: "short", subject: "Banking", ask: k => `What does ${k} stand for?`, why: (k, v) => `${k} stands for ${v}.`, rows: [
     ["CRR", "Cash Reserve Ratio"], ["SLR", "Statutory Liquidity Ratio"], ["NPA", "Non-Performing Asset"], ["MSF", "Marginal Standing Facility"], ["LAF", "Liquidity Adjustment Facility"],
     ["NEFT", "National Electronic Funds Transfer"], ["RTGS", "Real Time Gross Settlement"], ["IMPS", "Immediate Payment Service"], ["UPI", "Unified Payments Interface"],
     ["MICR", "Magnetic Ink Character Recognition"], ["FEMA", "Foreign Exchange Management Act"], ["CAR", "Capital Adequacy Ratio"], ["KYC", "Know Your Customer"]] },
 
-  { subject: "Assam", ask: k => `Which national park of Assam fits this description: ${k}?`, why: (k, v) => `${v} is known for this: ${k}.`, rows: [
+  { id: "assam-parks", subject: "Assam", ask: k => `Which national park of Assam fits this description: ${k}?`, why: (k, v) => `${v} is known for this: ${k}.`, rows: [
     ["the largest home of the one-horned rhino, and a World Heritage Site since 1985", "Kaziranga"], ["on the Bhutan border, and a tiger reserve on the Manas river", "Manas"],
     ["known for its feral horses, in the east of the state", "Dibru-Saikhowa"], ["on the Jia Bhoroli river in Sonitpur", "Nameri"],
     ["often called the mini Kaziranga", "Orang"], ["in Kokrajhar, made a national park in 2021", "Raimona"], ["a lowland rainforest in Dibrugarh and Tinsukia, made a national park in 2021", "Dehing Patkai"]] },
-  { subject: "Assam", ask: k => `In which year did this happen: ${k}?`, why: (k, v) => `${k[0].toUpperCase() + k.slice(1)}: ${v}.`, claim: (k, v) => `${k[0].toUpperCase() + k.slice(1)}${k.includes(",") ? "," : ""} ${/ (founded|hanged|signed)\b/.test(k) ? "" : "happened "}in ${v}.`, near: true, rows: [
+  { id: "assam-years", subject: "Assam", ask: k => `In which year did this happen: ${k}?`, why: (k, v) => `${k[0].toUpperCase() + k.slice(1)}: ${v}.`, claim: (k, v) => `${k[0].toUpperCase() + k.slice(1)}${k.includes(",") ? "," : ""} ${/ (founded|hanged|signed)\b/.test(k) ? "" : "happened "}in ${v}.`, near: true, rows: [
     ["Sukaphaa founded the Ahom kingdom", "1228"], ["the Battle of Saraighat", "1671"], ["the Treaty of Yandabo", "1826"], ["the first issue of Orunodoi", "1846"],
     ["Maniram Dewan was hanged", "1858"], ["the Phulaguri uprising", "1861"], ["the Patharughat uprising", "1894"], ["the release of Joymoti, the first Assamese film", "1935"],
     ["the Assam Accord was signed", "1985"]] },
-  { subject: "Assam", ask: k => `Who is this: ${k}?`, why: (k, v) => `${v}: ${k}.`, claim: (k, v) => `${v} was ${k}.`, rows: [
+  { id: "assam-people", subject: "Assam", ask: k => `Who is this: ${k}?`, why: (k, v) => `${v}: ${k}.`, claim: (k, v) => `${v} was ${k}.`, rows: [
     ["the Ahom general who led the army at Saraighat", "Lachit Borphukan"], ["the saint who started Ekasarana Dharma and wrote Chihna Yatra", "Srimanta Sankardeva"],
     ["the disciple of Sankardeva who wrote the Naam Ghosa", "Madhavdeva"], ["the young freedom fighter shot at Gohpur in 1942", "Kanaklata Barua"],
     ["the first Chief Minister of Assam, given the Bharat Ratna in 1999", "Gopinath Bordoloi"], ["the singer given the Bharat Ratna in 2019", "Bhupen Hazarika"],
     ["the maker of the first Assamese film", "Jyoti Prasad Agarwala"], ["the poet who wrote O Mur Apunar Desh", "Lakshminath Bezbaroa"]] },
-  { subject: "Assam", noBluff: true, ask: k => `Which place in Assam is known for ${k}?`, why: (k, v) => `${v} is known for ${k}.`, rows: [
+  { id: "assam-places", subject: "Assam", noBluff: true, ask: k => `Which place in Assam is known for ${k}?`, why: (k, v) => `${v} is known for ${k}.`, rows: [
     ["muga silk weaving", "Sualkuchi"], ["Asia's oldest working oil refinery", "Digboi"], ["the burial mounds of the Ahom kings", "Charaideo"], ["the satras on a large river island", "Majuli"],
     ["the Kamakhya temple", "Guwahati"], ["the Rang Ghar", "Sivasagar"], ["Agnigarh hill", "Tezpur"], ["the birthplace of Sankardeva", "Bordowa"]] },
 
-  { subject: "English", noBluff: true, ask: k => `Choose the word closest in meaning to "${k}".`, why: (k, v) => `"${k}" means ${v}.`, rows: [
+  { id: "same", subject: "English", noBluff: true, ask: k => `Choose the word closest in meaning to "${k}".`, why: (k, v) => `"${k}" means ${v}.`, rows: [
     ["abundant", "plentiful"], ["candid", "frank"], ["diligent", "hardworking"], ["ephemeral", "short-lived"], ["frugal", "thrifty"], ["lucid", "clear"], ["obsolete", "outdated"],
     ["reluctant", "unwilling"], ["tranquil", "calm"], ["arrogant", "haughty"], ["genuine", "authentic"], ["novice", "beginner"], ["superficial", "shallow"],
     ["verbose", "wordy"], ["adversity", "misfortune"], ["conceal", "hide"], ["feeble", "weak"], ["audacious", "daring"], ["enormous", "huge"], ["commence", "begin"], ["mitigate", "lessen"]] },
-  { subject: "English", noBluff: true, ask: k => `Choose the word opposite in meaning to "${k}".`, why: (k, v) => `The opposite of "${k}" is "${v}".`, rows: [
+  { id: "opposite", subject: "English", noBluff: true, ask: k => `Choose the word opposite in meaning to "${k}".`, why: (k, v) => `The opposite of "${k}" is "${v}".`, rows: [
     ["abundant", "scarce"], ["benevolent", "cruel"], ["ephemeral", "permanent"], ["hostile", "amicable"], ["lucid", "obscure"], ["prudent", "reckless"], ["reluctant", "eager"],
     ["vivid", "dull"], ["arrogant", "humble"], ["concise", "lengthy"], ["enormous", "tiny"], ["genuine", "fake"], ["novice", "expert"], ["rigid", "flexible"], ["superficial", "profound"],
     ["weary", "refreshed"], ["conceal", "reveal"], ["feeble", "strong"], ["commence", "conclude"], ["opaque", "transparent"]] },
-  { subject: "English", ask: k => `Choose one word for: ${k}.`, why: (k, v) => `${v[0].toUpperCase() + v.slice(1)}: ${k}.`, claim: (k, v) => `The word for ${k} is "${v}".`, rows: [
+  { id: "oneword", subject: "English", ask: k => `Choose one word for: ${k}.`, why: (k, v) => `${v[0].toUpperCase() + v.slice(1)}: ${k}.`, claim: (k, v) => `The word for ${k} is "${v}".`, rows: [
     ["a person who loves books", "bibliophile"], ["a person who hates mankind", "misanthrope"], ["government by a small group", "oligarchy"], ["the killing of a king", "regicide"],
     ["a person who speaks many languages", "polyglot"], ["the study of birds", "ornithology"], ["the study of insects", "entomology"], ["the fear of heights", "acrophobia"],
     ["the fear of closed spaces", "claustrophobia"], ["something that cannot be avoided", "inevitable"], ["writing that cannot be read", "illegible"], ["a person who does not believe in God", "atheist"],
     ["a speech made without preparation", "extempore"], ["a place where bees are kept", "apiary"], ["a place where birds are kept", "aviary"], ["repeated word for word", "verbatim"]] },
-  { subject: "English", ask: k => `What does the idiom "${k}" mean?`, why: (k, v) => `"${k}" means ${v}.`, rows: [
+  { id: "idioms", subject: "English", ask: k => `What does the idiom "${k}" mean?`, why: (k, v) => `"${k}" means ${v}.`, rows: [
     ["once in a blue moon", "very rarely"], ["spill the beans", "to give away a secret"], ["burn the midnight oil", "to work late into the night"], ["a piece of cake", "something very easy"],
     ["under the weather", "slightly ill"], ["beat around the bush", "to avoid the main point"], ["cost an arm and a leg", "to be very expensive"], ["at the eleventh hour", "at the last moment"],
     ["turn a blind eye", "to ignore something on purpose"], ["break the ice", "to start a friendly talk"], ["a white elephant", "a costly thing of little use"], ["bury the hatchet", "to end a quarrel"],
