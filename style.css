@@ -21,6 +21,9 @@
   --gap: clamp(16px, 4vw, 32px);
   --pixel: "Press Start 2P", "Courier New", monospace;
 }
+/* Netlify's free plan puts its badge in the bottom right corner of every page. It gets a strip of its
+   own below the buttons, so it stays in view and covers nothing. No badge, no strip. */
+:root:has(#nl-badge-frame) { --badge: 64px; }
 :root[data-theme="light"], :root[data-look="light"] { color-scheme: light; }
 :root[data-theme="dark"]:not([data-look="light"]), :root[data-look="dark"] { color-scheme: dark; }
 
@@ -265,7 +268,7 @@ body.focus .top, body.focus .foot, body.focus #running { display: none; }
 .tile.gone { --f: var(--good); background: var(--good-bg); color: var(--good); opacity: .7; cursor: default; }
 .typein { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 26px; font-weight: 700; padding: 10px 0; }
 .typein input[type="text"] { width: 210px; height: 68px; text-align: center; font: 400 24px/1 var(--pixel); }
-.lfoot { position: sticky; bottom: 0; z-index: 3; background: var(--sheet); border-top: 3px solid var(--frame); padding: 11px 0 max(11px, env(safe-area-inset-bottom)); max-height: 70vh; overflow-y: auto; }
+.lfoot { position: sticky; bottom: 0; z-index: 3; background: var(--sheet); border-top: 3px solid var(--frame); padding: 11px 0 max(11px, env(safe-area-inset-bottom), var(--badge, 0px)); max-height: 70vh; overflow-y: auto; }
 .lin { max-width: 860px; margin: 0 auto; padding: 0 var(--gap); display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .go { min-width: 168px; min-height: 54px; }
 .lfoot.good { background: var(--good-bg); border-color: var(--good); --go: #1d7a38; }
@@ -399,6 +402,7 @@ dialog { background: var(--sheet); color: var(--text); max-width: 420px; width: 
 dialog p { margin-bottom: 18px; font-size: 18px; }
 dialog::backdrop { background: rgb(4 6 12 / .75); }
 
+@media (min-width: 1270px) { :root { --badge: 0px !important; } } /* wide enough for the badge to sit beside the buttons */
 @media (max-width: 1040px) { .tabs a { padding-inline: 8px; } .tabs [data-icon] { display: none; } }
 @media (max-width: 900px) {
   .split, .test, .pairup { grid-template-columns: minmax(0, 1fr); }
@@ -423,10 +427,10 @@ dialog::backdrop { background: rgb(4 6 12 / .75); }
   #stats { gap: 0; }
   #stats a { padding: 0 5px; font-size: 10px; gap: 5px; }
   #stats .icon { width: 15px; height: 15px; }
-  .tabs { position: fixed; inset: auto 0 0 0; background: var(--sheet); border-top: 3px solid var(--frame); z-index: 6; margin: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .tabs { position: fixed; inset: auto 0 0 0; background: var(--sheet); border-top: 3px solid var(--frame); z-index: 6; margin: 0; padding-bottom: max(env(safe-area-inset-bottom), var(--badge, 0px)); }
   .tabs a { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 4px; padding: 8px 2px 7px; border-bottom: 0; border-top: 4px solid transparent; font: 700 13px/1.2 "Chakra Petch", "Segoe UI", system-ui, sans-serif; }
   .tabs [data-icon] { display: block; }
-  .foot { padding-bottom: 104px; }
+  .foot { padding-bottom: calc(104px + var(--badge, 0px)); }
   .orb { top: 4px; right: 14px; }
   .brief .lead { font-size: 18px; }
   .brief .btn { min-height: 52px; font-size: 13px; padding-inline: 20px; }
