@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <title>Pariksha tutor</title>
-<meta name="claude:search" content="A daily practice app for Indian government exams (UPSC, SSC, banking, APSC, ADRE), built like a language-learning app: a path of short lessons, one task per screen, a daily goal, a streak and a weekly race against your own points from last week. The tutor is Bindu, a tiger cub. It is drawn in river teal with a coral accent, with a light mode (morning on the river) and a dark mode (moonlight). It also has exam dates, 16 official past papers scored with the official keys, timed mock tests and questions to Claude.">
-<meta name="description" content="Short daily lessons for UPSC, SSC, banking, APSC and ADRE with Bindu, an AI tutor. Plus exam dates, official past papers and mock tests.">
+<meta name="claude:search" content="A daily practice app for Indian government exams (UPSC, SSC, banking, APSC, ADRE) that looks like a retro run-and-gun video game, in original pixel art. It opens on a dashboard with the next stage, your exam and today's goal. Each lesson is a mission: every question is an enemy machine, and a unit test is a boss. A tiger commander called Bindu explains every answer over the radio. It also has a weekly race against your own points from last week, a light mode and a dark mode, exam dates, 16 official past papers scored with the official keys, timed mock tests and questions to Claude.">
+<meta name="description" content="Practise for UPSC, SSC, banking, APSC and ADRE in a retro action game. Plus exam dates, official past papers and mock tests.">
 <meta property="og:title" content="Pariksha tutor">
-<meta property="og:description" content="Short daily lessons for Indian government exams, with Bindu the tiger cub.">
+<meta property="og:description" content="Practise for Indian government exams in a retro action game.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" id="bar-colour" content="#ffffff">
 <script>try { const look = JSON.parse(localStorage.getItem("pariksha-tutor-1")).look; if (look) document.documentElement.dataset.look = look; } catch { /* no saved choice */ }</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Press+Start+2P&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -20,16 +20,17 @@
 <header class="top">
   <a class="name" href="#tutor">Pariksha tutor</a>
   <nav class="tabs" aria-label="Main">
-    <a href="#dates">Dates</a>
-    <a href="#practice">Practice</a>
-    <a href="#tutor" class="mid"><span id="face"></span>Learn</a>
-    <a href="#ask">Ask</a>
-    <a href="#progress">Progress</a>
+    <a href="#tutor"><span data-icon="home"></span>Home</a>
+    <a href="#practice"><span data-icon="practice"></span>Practice</a>
+    <a href="#dates"><span data-icon="dates"></span>Dates</a>
+    <a href="#ask"><span data-icon="ask"></span>Ask</a>
+    <a href="#progress"><span data-icon="progress"></span>Progress</a>
   </nav>
   <div id="stats"></div>
   <button class="look" data-do="look"></button>
 </header>
 <div id="running" hidden></div>
+<p class="hide" id="heard" role="status"></p>
 <main id="view" tabindex="-1"><p class="soft">Loading. This page needs JavaScript.</p></main>
 <footer class="foot">
   <p>Made by Sanmarg Borkakoti with Claude. Not linked to UPSC, SSC, IBPS, SBI, APSC or the Government of Assam. Always check dates and answers on the official site.</p>
@@ -44,6 +45,7 @@
 <script src="path.js"></script>
 <script src="score.js"></script>
 <script src="tutor.js"></script>
+<script src="art.js"></script>
 <script src="bindu.js"></script>
 <script src="app.js"></script>
 </body>

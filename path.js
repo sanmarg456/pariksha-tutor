@@ -33,6 +33,18 @@ const Path = (() => {
   }
   const order = (t, rows) => ({ k: "order", s: t.subject, tiles: shuffle(rows).slice(0, 4).map(r => [cap(r[0]), +r[1]]) });
 
+  // One true clue for a task: the words, and for a choice the two wrong answers to strike out.
+  function clue(it, done = []) {
+    if (it.k === "choice") return { text: "Two of these are wrong. I crossed them out.", cut: shuffle([0, 1, 2, 3].filter(a => a !== it.q.a)).slice(0, 2) };
+    if (it.k === "type") {
+      const n = it.num, t = String(n);
+      return { text: !Number.isInteger(n) ? `It is between ${Math.floor(n)} and ${Math.ceil(n)}.` : t.length > 1 ? `It has ${t.length} digits and starts with ${t[0]}.` : `It is a single digit, and it is ${n % 2 ? "odd" : "even"}.` };
+    }
+    if (it.k === "order") return { text: `The oldest is "${it.tiles.reduce((a, b) => (b[1] < a[1] ? b : a))[0]}".` };
+    if (it.k === "match") { const [a, b] = pick(it.pairs.filter((_, i) => !done.includes(i))); return { text: `"${a}" goes with "${b}".` }; }
+    return null;
+  }
+
   /* ---------- lessons ---------- */
   function factLesson(t, rows) {
     const [a, b, c, ...rest] = shuffle(rows).map(r => choice(Make.fromTable(t, r)));
@@ -125,5 +137,5 @@ const Path = (() => {
   const forGoal = goal => GOALS[goal].split(" ").map(id => UNITS[id]);
   function find(id) { const u = UNITS[id.slice(0, id.lastIndexOf("-"))], n = u?.nodes.find(x => x.id === id); return n ? { u, n } : null; }
 
-  return { forGoal, find, UNITS, GOALS, choice, typed };
+  return { forGoal, find, UNITS, GOALS, choice, typed, clue };
 })();

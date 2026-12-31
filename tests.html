@@ -212,6 +212,21 @@ test("The path: every lesson built 60 times has tasks that can be done", () => {
   }
   return `${n} tasks, ${typed} of them typed, ${lo} to ${hi} in a lesson`;
 });
+test("Bindu's clues are true, and never strike out the right answer", () => {
+  const many = { choice: 0, type: 0, order: 0, match: 0 };
+  for (let i = 0; i < 40; i++) for (const { n } of NODES) for (const it of n.build()) {
+    const c = Path.clue(it);
+    if (it.k === "card" || it.k === "bluff") { must(c === null, "a clue for a " + it.k); continue; }
+    many[it.k]++;
+    must(c.text && !/undefined|NaN|null/.test(c.text), JSON.stringify(c));
+    if (it.k === "choice") must(c.cut.length === 2 && c.cut[0] !== c.cut[1] && !c.cut.includes(it.q.a) && c.cut.every(a => a >= 0 && a < 4), "wrong strike: " + JSON.stringify(c.cut));
+    if (it.k === "type") { const t = String(it.num), [a, b] = nums(c.text); must(/between/.test(c.text) ? a < it.num && it.num < b && b - a === 1 : /digits/.test(c.text) ? a === t.length && String(b) === t[0] : t.length === 1 && /odd/.test(c.text) === (it.num % 2 === 1), `${c.text} ${it.num}`); }
+    if (it.k === "order") { const old = [...it.tiles].sort((a, b) => a[1] - b[1])[0]; must(c.text === `The oldest is "${old[0]}".`, c.text); }
+    if (it.k === "match") { must(it.pairs.some(([a, b]) => c.text === `"${a}" goes with "${b}".`), c.text); const done = it.pairs.map((_, k) => k).slice(1); must(Path.clue(it, done).text.startsWith(`"${it.pairs[0][0]}"`), "a pair that is already matched"); }
+  }
+  must(Object.values(many).every(x => x > 100), JSON.stringify(many));
+  return JSON.stringify(many).replace(/["{}]/g, "").replace(/,/g, ", ");
+});
 test("The path: every unit test has ten different questions", () => {
   for (let i = 0; i < 80; i++) for (const { n } of NODES) if (n.type === "test") { const it = n.build(); must(it.length === 10 && new Set(it.map(x => textOf(x.q))).size === 10, `${n.id}: ${it.length}`); it.forEach(x => shape(x.q, n.id)); }
 });
