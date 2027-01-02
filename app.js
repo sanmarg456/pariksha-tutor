@@ -6,12 +6,14 @@
 
   /* ---------- what is saved in this browser ---------- */
   const KEY = "pariksha-tutor-1";
-  const fresh = () => ({ groups: ["upsc", "ssc", "bank", "assam"], goal: "upsc", applied: {}, own: [], attempts: [], mistakes: [], run: null, last: null, chat: [], draft: "", style: "base", lang: "en", round: null, streak: null, aim: 20, path: {}, days: {}, sound: null, look: "" });
+  const fresh = () => ({ groups: ["upsc", "ssc", "bank", "assam"], goal: "upsc", applied: {}, own: [], attempts: [], mistakes: [], run: null, last: null, chat: [], draft: "", style: "base", lang: "en", round: null, streak: null, aim: 20, path: {}, days: {}, sound: null, look: "", missed: 0, fixed: 0, about: true, registered: {} });
   let store = fresh();
   try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* start fresh */ }
   if (store.run?.kind === "practice") store.run = null;
   if (store.last?.kind === "practice") store.last = null;
   if (store.round && !store.round.queue) store.round = null; // a round from the first version
+  store.missed = Math.max(store.missed, store.fixed + store.mistakes.length); // wrong answers saved before the app counted them
+  for (const e of DATES) if (store.applied[e.id]) { store.registered[e.exam] = true; delete store.applied[e.id]; } // ticks from before, when each date had its own
   if (!store.retro) { store.retro = true; if (store.style === "friend") store.style = "base"; } // Bindu became a commander in the fifth version
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(store)); $("#saved").textContent = "Your answers and results are saved only in this browser."; }
@@ -67,50 +69,87 @@
     if (d === 0) return "Today";
     return e.end ? "On now" : "";
   }
-  const omr = n => `<div class="days" role="img" aria-label="${plural(n, "day")} left"><p>Days left</p><b>${[...String(Math.min(n, 999)).padStart(3, "0")].map(x => `<i>${x}</i>`).join("")}</b></div>`;
-  const heroText = { open: e => `${e.exam} forms open on ${say(e.date, { day: "numeric", month: "long" })}`, close: e => `Apply for ${e.exam} by ${say(e.date, { day: "numeric", month: "long" })}`, exam: e => `${e.exam} ${e.what.replace(/,.*/, "")} on ${say(e.date, { day: "numeric", month: "long" })}`, own: e => `${e.exam} on ${say(e.date, { day: "numeric", month: "long" })}` };
+  const omr = (n, until) => `<div class="days" role="img" aria-label="${esc(`${plural(n, "day")} ${until}`)}"><p>Days left</p><b>${[...String(Math.min(n, 999)).padStart(3, "0")].map(x => `<i>${x}</i>`).join("")}</b><span>${esc(until)}</span></div>`;
+  const short = s => say(s, { day: "numeric", month: "long" });
+  const heroText = { open: e => `registration opens for ${e.exam}`, close: e => `the last date to register for ${e.exam}`, exam: e => `${e.exam} ${e.what.replace(/,.*/, "")}`, own: e => e.exam };
+  const nextDate = () => allDates().filter(shown).find(e => daysTo(e.date) >= 0 && heroText[e.kind] && e.status !== "reported" && !(store.registered[e.exam] && e.kind !== "exam"));
+
+  // The exam a date belongs to, by the five choices on the dashboard. Some Assam dates belong to none of them.
+  const goalOf = e => (e.g !== "assam" ? e.g : e.exam.startsWith("APSC") ? "apsc" : e.exam.startsWith("ADRE") ? "adre" : "");
+  const portal = e => REGISTER[e.g === "upsc-more" ? "upsc" : goalOf(e)];
+  // One entry for each exam: open now or still to come first, then the ones that have closed.
+  function registrations() {
+    const by = {}, over = r => daysTo(r.close.date) < 0;
+    for (const e of DATES) if (e.kind === "open" || e.kind === "close") (by[e.exam] ||= { exam: e.exam, g: e.g })[e.kind] = e;
+    return Object.values(by).filter(r => r.open && r.close).sort((a, b) => over(a) - over(b) || (a.open.date < b.open.date ? -1 : 1));
+  }
+  function regState(r) {
+    const opens = daysTo(r.open.date), left = daysTo(r.close.date);
+    return store.registered[r.exam] ? ["done", `${Art.icon("tick")}Registered`] : left < 0 ? ["none", "Registration closed"]
+      : opens > 0 ? ["soon", opens === 1 ? "Opens tomorrow" : `Opens in ${opens} days`] : ["now", left ? `Open now, ${plural(left, "day")} left` : "Open now, today is the last day"];
+  }
+  const regTick = exam => `<button class="chip" data-do="registered" data-k="reg-${esc(exam)}" data-id="${esc(exam)}" aria-pressed="${!!store.registered[exam]}"><span class="bub"></span>I have registered</button>`;
+  const portalLink = (r, now) => { const p = portal(r); return p ? out(p.url, now ? "Register now" : "Go to the website", `btn${now ? "" : " line"}`) : ""; }; // no site is known for some Assam exams
+  const examAfter = exam => allDates().find(e => e.exam === exam && e.kind === "exam" && daysTo(e.end || e.date) >= 0);
+  const wall = (cls, state, html) => `<li class="sheet pad reg ${cls}"><p class="state">${state}</p>${html}</li>`;
+  function regCard(r) {
+    const [cls, state] = regState(r), ex = examAfter(r.exam), tip = portal(r)?.tip;
+    return wall(cls, state, `<h3>${esc(r.exam)}</h3><div class="regin">
+      <dl><div><dt>Opens</dt><dd>${say(r.open.date)}</dd></div><div><dt>Last date</dt><dd>${say(r.close.date)}</dd></div>${ex ? `<div><dt>${esc(ex.what)}</dt><dd>${say(ex.date)}</dd></div>` : ""}${portal(r) ? `<div><dt>Website</dt><dd>${portal(r).site}</dd></div>` : ""}</dl>
+      <div>${tip && (cls === "soon" || cls === "now") ? `<p>${esc(cls === "soon" ? tip : tip.replace("You can start before it opens: create", "Create").replace("Only the exam's own form is left for later.", "Then apply for the exam itself."))}</p>` : ""}
+      <div class="row">${portalLink(r, cls === "now")}${regTick(r.exam)}</div>
+      <p class="links">${cls === "done" || cls === "none" ? "" : out(calendarLink(cls === "soon" ? r.open : r.close), cls === "soon" ? "Add the opening date to my calendar" : "Add the last date to my calendar")}${out(r.close.src, "Official calendar")}</p></div></div>`);
+  }
+  const waitCard = w => wall("none", "Not announced yet", `<h3>${esc(w.exam)}</h3><p>${esc(w.text)}</p><p class="links">${out(w.link, "Check " + esc(w.site))}</p>`);
 
   function datesView() {
-    const list = allDates().filter(shown);
-    const coming = list.filter(e => daysTo(e.end || e.date) >= 0), past = list.filter(e => daysTo(e.end || e.date) < 0);
-    const next = coming.find(e => daysTo(e.date) >= 0 && heroText[e.kind] && e.status !== "reported" && !store.applied[e.id]);
+    const list = allDates().filter(shown).filter(e => e.kind !== "open" && e.kind !== "close");
+    const coming = list.filter(e => daysTo(e.end || e.date) >= 0), past = list.filter(e => daysTo(e.end || e.date) < 0), next = nextDate();
     const months = {};
     for (const e of coming) (months[say(daysTo(e.date) < 0 ? isoToday() : e.date, { month: "long", year: "numeric" })] ||= []).push(e);
-    const old = daysTo(CHECKED_ON) < -30;
-    const waiting = WAITING.filter(w => store.groups.includes(w.g));
+    const old = daysTo(CHECKED_ON) < -30, regs = registrations().filter(shown), waiting = WAITING.filter(w => store.groups.includes(w.g)), noDate = waiting.filter(w => w.kind === "exam");
     return `
-      ${next ? `<section class="hero"><div>
-        <h1 tabindex="-1">${esc(heroText[next.kind](next))}</h1>
-        <p>${say(next.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}. ${next.status === "official" ? "From the official calendar." : "A date you added."}</p>
-        <div class="row">${out(calendarLink(next), "Add to Google Calendar", "btn")}${next.src ? out(next.src, "See the official calendar", "btn line") : ""}${askLink("Plan my study with Bindu", starters()[0])}</div>
-      </div>${omr(daysTo(next.date))}</section>` : `<section><h1 tabindex="-1">Exam and form dates</h1><p class="soft">Pick an exam below to see what is coming.</p></section>`}
-      <section class="stack">
+      <section class="hero"><div>
+        <h1 tabindex="-1">Exam dates and registration</h1>
+        <p>See when registration opens and closes, go to the right website, and tick off the exams you have registered for. This app can't register you. You do that on the exam's own website.</p>
         <div class="chips" role="group" aria-label="Exams to show">${GROUPS.map(g => `<button class="chip" data-do="group" data-k="g-${g.id}" data-id="${g.id}" aria-pressed="${store.groups.includes(g.id)}"><span class="bub"></span>${g.name}</button>`).join("")}</div>
-        <p class="small ${old ? "t-bad" : "soft"}">Dates last checked on ${say(CHECKED_ON)}.${old ? " That is more than a month ago, so check the official site before you rely on them." : " Commissions can change them, so check the source before you apply."}</p>
+      </div>${next ? omr(daysTo(next.date), `until ${heroText[next.kind](next)}`) : ""}</section>
+      <section class="stack"><h2>Registration</h2>
+        ${regs.length ? `<ul class="regs big">${regs.map(regCard).join("")}</ul>` : ""}
+        ${waiting.some(w => w.kind === "open") ? `<ul class="regs">${waiting.filter(w => w.kind === "open").map(waitCard).join("")}</ul>` : regs.length ? "" : "<p>Turn on an exam above.</p>"}
+        <p class="small ${old ? "t-bad" : "soft"}">Dates last checked on ${say(CHECKED_ON)}.${old ? " That is more than a month ago, so check the official site before you rely on them." : " They can change, so check the official site before you register."}</p>
       </section>
-      <div class="split">
-        <section aria-label="Coming up">
+      <section class="stack"><h2>Exam dates</h2><div class="${noDate.length ? "split" : "stack"}">
+        <div>
           ${Object.entries(months).map(([m, es]) => `<div class="month"><h3>${m}</h3><ul class="dates">${es.map(dateRow).join("")}</ul></div>`).join("") || `<p>No dates to show. Turn on an exam above.</p>`}
           ${past.length ? `<details><summary>Dates that have passed (${past.length})</summary><ul class="dates">${past.reverse().map(dateRow).join("")}</ul></details>` : ""}
           <details${store.addOpen ? " open" : ""}><summary>Add your own date</summary>
             <form class="add" data-form="own"><label>Exam or reminder<input type="text" name="exam" maxlength="80" required autocomplete="off"></label><label>Date<input type="date" name="date" required></label><button class="btn" type="submit">Add the date</button></form>
           </details>
-        </section>
-        <aside class="sheet pad"><h2>No date yet</h2><p class="soft" style="margin:6px 0 14px">These are not announced. The app does not guess.</p>
-          <ul class="wait">${waiting.map(w => `<li><h3>${esc(w.exam)}</h3><p>${esc(w.text)}</p>${out(w.link, "Check " + esc(w.site))}</li>`).join("") || "<li>Turn on SSC, Banking or Assam to see these.</li>"}</ul>
-        </aside>
-      </div>`;
+          <p style="margin-top:14px">${askLink("Plan my study with Bindu", starters()[0])}</p>
+        </div>
+        ${noDate.length ? `<aside class="sheet pad"><h3>No exam date yet</h3><ul class="wait">${noDate.map(w => `<li><h3>${esc(w.exam)}</h3><p>${esc(w.text)}</p>${out(w.link, "Check " + esc(w.site))}</li>`).join("")}</ul></aside>` : ""}
+      </div></section>`;
+  }
+  // On the dashboard: the chosen exam's registration and its next exam date, side by side.
+  function datesPanel() {
+    const mine = e => goalOf(e) === store.goal, r = registrations().find(mine), wait = kind => WAITING.find(w => mine(w) && w.kind === kind);
+    const ex = allDates().find(e => mine(e) && e.kind === "exam" && e.status === "official" && daysTo(e.end || e.date) >= 0), noReg = wait("open"), noEx = wait("exam"), left = ex && daysTo(ex.date);
+    const [cls, state] = r ? regState(r) : ["none", "Not announced yet"], tile = (label, c, s, html) => wall(c, s, html).replace('<p class="state">', `<h3>${label}</h3><p class="state">`);
+    return `<h2 id="reg">Registration and exam dates</h2><ul class="regs">
+      ${tile("Registration", cls, state, `${r ? `<p>${esc(r.exam)}: ${short(r.open.date)} to ${short(r.close.date)}${portal(r) ? `, on ${portal(r).site}` : ""}.</p><div class="row">${portalLink(r, cls === "now")}${regTick(r.exam)}</div>` : noReg ? `<p>${esc(noReg.exam)}. ${esc(noReg.text)}</p><p class="links">${out(noReg.link, "Check " + esc(noReg.site))}</p>` : ""}`)}
+      ${tile("Exam", ex ? "" : "none", ex ? (left > 0 ? `${plural(left, "day")} to go` : "On now") : "No exam date yet", `<p>${ex ? `${esc(ex.exam)}, ${esc(ex.what)}: ${say(ex.date)}.` : noEx ? `${esc(noEx.exam)}. ${esc(noEx.text)}` : "No exam date has been announced."}</p><div class="row"><a class="btn line" href="#dates">See all dates</a></div>`)}</ul>`;
   }
   const iso = n => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
   const isoToday = () => iso(midnight());
   // A streak from the first version, shown as days in the week.
   if (store.streak && !Object.keys(store.days).length) for (let k = 0; k < Math.min(store.streak.n, 60); k++) { const d = toDay(store.streak.last); d.setDate(d.getDate() - k); store.days[iso(d)] = 0; }
   function dateRow(e) {
-    const done = !!store.applied[e.id], status = { official: "Official", reported: "Not confirmed officially", own: "Added by you" }[e.status];
-    return `<li class="${done ? "done" : ""}"><time datetime="${e.date}">${toDay(e.date).getDate()}<small>${say(e.date, { weekday: "short" })}</small></time>
+    const reg = !!store.registered[e.exam], ask = e.kind === "exam" && !registrations().some(r => r.exam === e.exam), status = { official: "Official", reported: "Not confirmed officially", own: "Added by you" }[e.status];
+    return `<li><time datetime="${e.date}">${toDay(e.date).getDate()}<small>${say(e.date, { weekday: "short" })}</small></time>
       <div class="main"><h3>${esc(e.exam)}</h3><p>${esc(e.what)}${e.end ? `, ${say(e.date, { day: "numeric", month: "short" })} to ${say(e.end, { day: "numeric", month: "short" })}` : ""}</p>${e.note ? `<p class="soft small">${esc(e.note)}</p>` : ""}</div>
       <span class="left">${leftText(e)}</span>
-      <div class="acts"><span class="tag ${e.status === "official" ? "official" : ""}">${status}</span>${e.src ? out(e.src, "Source") : ""}${daysTo(e.date) >= 0 ? out(calendarLink(e), "Calendar") : ""}${e.kind === "close" || e.kind === "open" ? `<button data-do="applied" data-k="ap-${e.id}" data-id="${e.id}" aria-pressed="${done}"><span class="bub"></span>${e.kind === "open" ? "Form filled" : "I have applied"}</button>` : ""}${e.g === "own" ? `<button data-do="remove-own" data-id="${esc(e.id)}">Remove</button>` : ""}</div></li>`;
+      <div class="acts"><span class="tag ${e.status === "official" ? "official" : ""}">${status}</span>${e.src ? out(e.src, "Source") : ""}${daysTo(e.date) >= 0 ? out(calendarLink(e), "Calendar") : ""}${ask ? `<button data-do="registered" data-k="reg-${e.id}" data-id="${esc(e.exam)}" aria-pressed="${reg}"><span class="bub"></span>I have registered</button>` : reg ? `<span class="tag yes">${Art.icon("tick")}Registered</span>` : ""}${e.g === "own" ? `<button data-do="remove-own" data-id="${esc(e.id)}">Remove</button>` : ""}</div></li>`;
   }
 
   /* ---------- past papers ---------- */
@@ -274,9 +313,9 @@
       return `<li${i === now ? ' class="now"' : ""}><span class="bub${on ? " on" : ""}" aria-hidden="true">${on ? Art.icon("star") : ""}</span>${l}<span class="hide">${on ? ": studied" : i <= now ? ": not studied" : ""}</span></li>`;
     }).join("")}</ol>`;
   }
-  const today = () => `<div class="today"><p><b>${points() >= store.aim ? "Today's goal is done" : `${points()} of ${store.aim} points`}</b>${streak() ? `${plural(streak(), "day")} in a row` : "Finish a lesson to start a streak"}</p>${ten(Math.min(1, points() / store.aim))}</div>${week()}`;
+  const today = () => `<div class="today"><p><b>${Art.icon("star")}${points() >= store.aim ? "Today's goal is done" : `${points()} of ${store.aim} points`}</b><span>${Art.icon("fire")}${streak() ? `${plural(streak(), "day")} in a row` : "No days in a row yet"}</span></p>${ten(Math.min(1, points() / store.aim))}</div>${week()}`;
   function stats() {
-    $("#stats").innerHTML = `<a href="#progress" aria-label="${plural(streak(), "day")} in a row">${Art.icon("fire")}${streak()}</a><a href="#progress" aria-label="${points()} of ${store.aim} points today">${Art.icon("star")}${points()}/${store.aim}</a>`;
+    $("#stats").innerHTML = `<a href="#progress" title="Days in a row" aria-label="${plural(streak(), "day")} in a row">${Art.icon("fire")}${streak()}</a><a href="#progress" title="Points today, out of your daily goal" aria-label="${points()} of ${store.aim} points today">${Art.icon("star")}${points()}/${store.aim}</a>`;
   }
   /* ---------- the race: this week against last week, using only your own points ---------- */
   const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -291,7 +330,7 @@
   }
   function verdict() {
     const { me, rival, old, end, gap, day } = standing(), who = old ? "last week's you" : "your daily goal", need = Math.ceil(-gap / 10);
-    return !me ? ["Ready.", old ? `Last week you had ${plural(rival, "point")} by ${day}.` : "Your first lesson starts this week's race."]
+    return !me ? ["Ready.", old ? `Last week you had ${plural(rival, "point")} by ${day}.` : "Your first lesson starts this week's race against your daily goal."]
       : me >= end ? ["Flag reached.", old ? "You beat last week's you." : "You reached this week's target."]
         : gap > 0 ? [`${plural(gap, "point")} ahead`, `of ${who} on ${day}.`] : gap ? [`${plural(-gap, "point")} behind`, `${who}. ${need === 1 ? "One lesson catches" : `${need} lessons catch`} up.`] : ["Level", `with ${who} on ${day}.`];
   }
@@ -300,7 +339,7 @@
   function lanes(just = 0) {
     const { me, rival, old, end, day } = standing(), at = n => Math.min(1, Math.max(0, n) / end);
     const lane = (who, n, from, name) => `<div class="lane ${who}"><div class="at${at(n) > .5 ? " far" : ""}" style="--p:${at(n)};--from:${at(from)}"><i class="man"></i><span>${name} <b>${n}</b></span></div><i class="flag"></i></div>`;
-    return `<div class="lanes" role="img" aria-label="You have ${plural(me, "point")} this week. ${old ? `Last week by ${day}` : "Your daily goal so far"}: ${rival}.">${lane("ghost", rival, rival, old ? "Last week" : "Goal")}${lane("me", me, me - just, "You")}</div>`;
+    return `<div class="lanes" role="img" aria-label="You have ${plural(me, "point")} this week. ${old ? `Last week by ${day}` : "Your daily goal so far"}: ${rival}.">${lane("ghost", rival, rival, old ? "Last week" : "Daily goal")}${lane("me", me, me - just, "You")}</div>`;
   }
   let speaker = null;
   function sound(kind) {
@@ -367,8 +406,7 @@
     return `<span class="words" style="--since:${heard.at - Date.now()}ms">${heard.b ? `<b>${words(heard.b)}</b> ` : ""}${words(heard.text)}</span>`;
   }
   const sayNew = list => Bindu.any(list.filter(t => t !== heard?.text));
-  const nextDate = () => allDates().filter(shown).find(e => daysTo(e.date) >= 0 && heroText[e.kind] && e.status !== "reported" && !store.applied[e.id]);
-  const dateText = e => `${daysTo(e.date) ? "until" : "is"} ${{ open: `${e.exam} forms open`, close: `the last date for ${e.exam} forms`, exam: `${e.exam} ${e.what}`, own: e.exam }[e.kind]}.`;
+  const dateText = e => `${daysTo(e.date) ? "until " : e.kind === "open" ? "" : "is "}${heroText[e.kind](e)}.`;
   const topicOf = s => (Make.topics.includes(s) ? s : "General knowledge");
   const doIt = (what, text, id = "") => `<button class="link" data-do="${what}" data-k="${what}"${id ? ` data-id="${esc(id)}"` : ""}>${esc(text)}</button>`;
   // "What now?": what the student's own results and dates say, one thing at a time.
@@ -379,7 +417,7 @@
       need > 0 ? [`${plural(need, "point")} to go today.`, `${plural(Math.ceil(need / 10), "lesson")} will do it.`, now ? doIt("start", "Start one", now.n.id) : ""] : ["Today's goal is done.", "Anything more is a bonus."],
       wrong && [`${plural(wrong, "wrong answer")} waiting.`, "Get one right and it leaves the list.", doIt("mistakes", "Fix them")],
       w && ["Your weak spot:", `${w}, at ${(([r, t]) => Math.round(100 * r / t))(totals()[w])}%.`, doIt("topic", "Ten questions on it", topicOf(w))],
-      next && [daysTo(next.date) ? plural(daysTo(next.date), "day") : "Today", dateText(next), `<a class="link" href="#dates">See all dates</a>`],
+      next && [daysTo(next.date) ? plural(daysTo(next.date), "day") : "Today", dateText(next), `<a class="link" href="#dates">Exam dates and registration</a>`],
       boss && now.n !== boss && ["Know this stage already?", "Beat the boss and all of it is clear.", doIt("start", "Fight the boss", boss.id)],
       row > 1 && [`${row} days in a row.`, points() ? "Today is already counted." : "One lesson today keeps it going."]
     ].filter(Boolean);
@@ -400,14 +438,17 @@
     if (it.k === "bluff") return reply("sly", "I'm not telling. Read it again, slowly.");
     if (r.type === "test") return reply("idle", `No clues in a boss fight. ${more}`);
     if (!r.clue) return reply("idle", `You had your clue. ${more}`);
+    giveClue(r, it);
+    $("#typed")?.focus({ preventScroll: true });
+  }
+  function giveClue(r, it) {
     const c = Path.clue(it, r.sel?.done);
     r.clue = false;
     if (c.cut) { r.cut = c.cut; if (c.cut.includes(r.sel)) r.sel = null; }
     save(); reply("sly", c.text);
-    $("#typed")?.focus({ preventScroll: true });
   }
 
-  /* ---------- a round: a lesson, a unit test or a game ----------
+  /* ---------- a round: a lesson, a stage test or a game ----------
      items   the tasks                 queue   the order to do them in; a missed task joins the end again
      first   how each task went the first time: 1 right, 0 wrong, -1 "I don't know"
      sel     what is picked now        res     the result, once checked
@@ -431,12 +472,7 @@
     store.round = r; problem = ""; popped = false;
     save(); go("#lesson"); scrollTo(0, 0);
   }
-  function remember(q, ok) {
-    const same = store.mistakes.findIndex(m => m.q === q.q && String(m.st) === String(q.st));
-    if (!ok && same < 0) store.mistakes.unshift(q);
-    if (ok && same >= 0) store.mistakes.splice(same, 1);
-    store.mistakes = store.mistakes.slice(0, 100);
-  }
+  const remember = (q, ok) => markMistake(store, q, ok);
   // Adds the answered tasks to the results. Bluffs are half luck and pairs give hints,
   // so neither counts towards a subject.
   function closeRound() {
@@ -465,8 +501,11 @@
     const id = r.queue[r.i], ok = !skip && GRADE[it.k](it, r.sel), S = style(), q = it.q;
     if (!(id in r.first)) {
       r.first[id] = ok ? 1 : skip ? -1 : 0;
-      if (q) remember(q.full || q, ok);
-      if (it.k === "match") it.full.forEach((f, i) => { if (r.sel.miss.includes(i)) remember(f, false); });
+      // A question missed in this round cannot be fixed in the same round, and a bluff called right
+      // is half luck, so neither takes a question off the list.
+      const slips = r.slips ||= [], miss = f => { slips.push(f.q); remember(f, false); }, f = q && (q.full || q);
+      if (f && !ok) miss(f); else if (f && it.k !== "bluff" && !slips.includes(f.q)) remember(f, true);
+      if (it.k === "match") it.full.forEach((f, i) => { if (r.sel.miss.includes(i)) miss(f); });
     }
     r.run = ok ? r.run + 1 : 0; r.best = Math.max(r.best, r.run);
     const again = !ok && it.k !== "match" && r.type !== "test" && (r.tries[id] || 0) < 2;
@@ -544,16 +583,28 @@
   const pickOne = (label, name, list, now) => `<label>${label}<select name="${name}" data-change="set">${list.map(([k, v]) => `<option value="${k}"${String(now) === String(k) ? " selected" : ""}>${v}</option>`).join("")}</select></label>`;
   const examPick = () => pickOne("My exam", "goal", Object.keys(GOALS).map(k => [k, goalName(k)]), store.goal);
 
+  const picks = named => `<div class="picks" role="group" ${named}>${EXAMS.map(([id, a, b]) => `<button class="pick" data-do="goal" data-k="g-${id}" data-id="${id}" aria-pressed="${store.goal === id}"><b>${a}</b><span>${b}</span></button>`).join("")}</div>`;
+  // What the app is, who it is for and the problem it solves. It stays until the student hides it.
+  const aboutBand = () => `<section class="about"><div class="wrap"><div><h1 tabindex="-1">Practise for government exams in a retro action game</h1>
+      <p>For anyone preparing for UPSC, SSC, bank, APSC or ADRE. Reading for months is dull, and it is easy to forget things without noticing. Here, short lessons test you as you go and save your wrong answers until you get them right. It also tracks <a href="#dates">exam dates and registration</a>.</p></div>
+      <div class="row"><a class="btn line" href="#guide">How it works</a><button class="link" data-do="hide-about">Hide this</button></div></div></section>`;
+  // The line that spells out "Stage 1-1".
+  function placeText({ u, n }) {
+    const i = units().indexOf(u) + 1;
+    return n.type === "test" ? `A test of 10 questions<br><span>Get 8 right and you finish stage ${i}, ${esc(u.name)}.</span>` : `${esc(n.name)}<br><span>Stage ${i} is ${esc(u.name)}. This is lesson ${u.nodes.indexOf(n) + 1} of ${u.nodes.length - 1}.</span>`;
+  }
+
   function homeView() {
     const list = units(), now = current(list), at = now ? list.indexOf(now.u) : list.length, from = allUnits ? 0 : Math.min(at, list.length - 1), to = allUnits ? list.length : from + 3;
-    const next = nextDate(), wrong = store.mistakes.length, half = store.round && !store.round.phase ? store.round : null, name = now && stageName(now.u, now.n);
-    return `<section class="field f-river mission"><i class="orb"></i><div class="wrap brief">
-        <h1 tabindex="-1">${half ? "Paused" : now ? name : "All clear"}</h1>
-        <p class="lead">${half ? `${esc(half.name)}<br><span>You stopped partway through</span>` : now ? (now.n.type === "test" ? `Ten questions on ${esc(now.u.name)}. Get 8 right.` : `${esc(now.n.name)}<br><span>${esc(now.u.name)}</span>`) : "You finished every stage. Play any of them again for new questions."}</p>
+    const wrong = store.mistakes.length, half = store.round && !store.round.phase ? store.round : null, name = now && stageName(now.u, now.n), title = store.about ? "h2" : "h1";
+    return `${store.about ? aboutBand() : ""}<section class="field f-river mission"><i class="orb"></i><div class="wrap brief">
+        <${title} class="stage" tabindex="-1">${half ? "Paused" : now ? name : "All clear"}</${title}>
+        <p class="lead">${half ? `${esc(half.name)}<br><span>You stopped partway through</span>` : now ? placeText(now) : "You finished every stage. Play any of them again for new questions."}</p>
         <div class="row">${half ? `<a class="btn" href="#lesson">Continue</a>` : ""}${now ? `<button class="btn${half ? " line" : ""}" data-do="start" data-id="${now.n.id}">${now.n.type === "test" ? "Fight the boss" : `Start ${name.replace("Stage ", "")}`}</button>` : `<a class="btn" href="#mocks">Take a mock test</a>`}</div>
       </div><div class="wrap">${callBox()}${lanes()}</div></section>
-      <section class="exams"><div class="wrap"><h2 id="ex">Choose your exam</h2><div class="picks" role="group" aria-labelledby="ex">${EXAMS.map(([id, a, b]) => `<button class="pick" data-do="goal" data-k="g-${id}" data-id="${id}" aria-pressed="${store.goal === id}"><b>${a}</b><span>${b}</span></button>`).join("")}</div></div></section>
+      <section class="exams"><div class="wrap"><h2 id="ex">Choose your exam</h2>${picks('aria-labelledby="ex"')}${datesPanel()}</div></section>
       <div class="wrap learn"><div class="path">
+        <div class="legend"><h2>Your stages</h2><p>Each stage is one topic. It has a few short lessons and ends with a boss, which is a test of 10 questions. The number 1-2 means stage 1, lesson 2. <a href="#words">See what the other words mean</a></p></div>
         ${from > 0 ? `<button class="link" data-do="all-units">Show ${from === 1 ? "the stage" : `the ${from} stages`} you have cleared</button>` : ""}
         ${list.slice(from, to).map((u, i) => unitView(u, from + i, now)).join("")}
         ${to < list.length ? `<button class="btn line wide" data-do="all-units">Show all ${list.length} stages</button>` : ""}
@@ -562,23 +613,23 @@
         <section class="sheet pad p-today"><h2>Today</h2>${today()}${pickOne("Daily goal", "aim", PLANS, store.aim)}</section>
         <section class="sheet pad"><h2>Quick practice</h2><div class="stack">
           ${wrong ? `<button class="btn" data-do="mistakes">Fix my ${wrong > 1 ? plural(wrong, "wrong answer") : "wrong answer"}</button>` : ""}
-          <button class="btn line" data-do="play" data-id="quiz">Quick quiz</button><button class="btn line" data-do="play" data-id="bluff">Catch my bluff</button></div></section>
-        ${next ? `<section class="sheet pad"><h2>Next date</h2><p class="next"><b>${daysTo(next.date) ? plural(daysTo(next.date), "day") : "Today"}</b> ${esc(dateText(next))} <a href="#dates">See all dates</a></p></section>` : ""}
+          <button class="btn line" data-do="play" data-id="quiz">Quick quiz</button><button class="btn line" data-do="play" data-id="bluff">Catch my bluff</button>
+          ${store.missed ? `<p>Mistakes fixed: <b>${store.fixed} of ${store.missed}</b></p>` : ""}</div></section>
       </aside></div>`;
   }
   function unitView(u, i, now) {
     const done = u.nodes.filter(n => isDone(n.id)).length, all = done === u.nodes.length, open = u.nodes.find(n => n.id === openNode);
     return `<section class="unit f-${u.ink}" style="${ink(u.ink)}" aria-labelledby="u-${u.id}">
       <div class="field strip" aria-hidden="true">${now?.u === u ? `<i class="man"></i>` : ""}<i class="${all ? "flag" : "foe"}"></i></div>
-      <header class="ubar"><div><p>Stage ${i + 1}, ${esc(u.s)}</p><h2 id="u-${u.id}">${esc(u.name)}</h2></div><span>${all ? "Clear" : `${done}/${u.nodes.length}`}</span></header>
+      <header class="ubar"><div><p>Stage ${i + 1}, ${esc(u.s)}</p><h2 id="u-${u.id}">${esc(u.name)}</h2></div><span>${all ? "Done" : `${done}/${u.nodes.length} done`}</span></header>
       <ol class="track">${u.nodes.map((n, k) => {
         const got = isDone(n.id), cur = now?.n === n, test = n.type === "test", shut = !got && !cur && !test, best = store.path[n.id];
         const what = got ? "done" : cur ? "next" : shut ? "locked" : "open";
-        return `<li><button class="node ${what}${test ? " exam" : ""}${justDone === n.id ? " fresh" : ""}" data-do="node" data-k="${n.id}" data-id="${n.id}"${cur ? "" : ` aria-expanded="${openNode === n.id}"`}><b>${test ? "Boss" : `${i + 1}-${k + 1}`}</b><span>${esc(n.name)}</span><em>${got ? (best ? `${best}%` : "Clear") : cur ? "Start" : shut ? `${Art.icon("lock")}<span class="hide">Locked</span>` : "Open"}</em></button></li>`;
+        return `<li><button class="node ${what}${test ? " exam" : ""}${justDone === n.id ? " fresh" : ""}" data-do="node" data-k="${n.id}" data-id="${n.id}"${cur ? "" : ` aria-expanded="${openNode === n.id}"`}><b>${test ? "Boss" : `${i + 1}-${k + 1}`}</b><span>${esc(n.name)}</span><em>${got ? (best ? `Best ${best}%` : "Done") : cur ? "Start" : shut ? `${Art.icon("lock")}<span class="hide">Locked</span>` : "Open"}</em></button></li>`;
       }).join("")}</ol>${open ? nodeCard(open, isDone(open.id), !isDone(open.id) && open.type !== "test") : ""}</section>`;
   }
   function nodeCard(n, got, shut) {
-    const best = store.path[n.id], text = got ? (best ? `Your best is ${best}% right first time. The questions change each time.` : "You skipped this by beating the boss.") : n.type === "test" ? "Ten questions. Get 8 right to clear the whole stage, even if you have not done the lessons." : "Finish the lessons before this one to open it. Know it already? Take on the boss.";
+    const best = store.path[n.id], text = got ? (best ? `Your best is ${best}% right first time. The questions change each time.` : "You skipped this by beating the boss.") : n.type === "test" ? "Ten questions. Get 8 right and the whole stage is done, even if you skipped its lessons." : "Finish the lessons before this one to open it. Know it already? Take on the boss.";
     return `<div class="ncard" role="group" aria-label="${esc(n.name)}"><div><b>${esc(n.name)}</b><p>${text}</p></div>${shut ? "" : `<button class="btn" data-do="start" data-k="start" data-id="${n.id}">${got ? (best ? "Play again" : "Play it") : "Fight the boss"}</button>`}</div>`;
   }
 
@@ -595,7 +646,7 @@
       const want = inOrder(it);
       return `<div class="opts wide" role="group" aria-label="Events">${it.tiles.map(([t, y], k) => { const at = (s || []).indexOf(k), good = want[at] === k; return `<button class="opt${res ? (good ? " good" : " bad") : ""}" data-do="place" data-k="t${k}" data-id="${k}" aria-pressed="${at >= 0}"${res ? " disabled" : ""}><span class="bub">${at >= 0 ? at + 1 : ""}</span><span>${esc(t)}</span>${res ? `<em>${y}</em>` : ""}</button>`; }).join("")}</div>`;
     }
-    return `<div class="opts ${it.k === "bluff" ? "two" : "wide"}" role="group" aria-label="Answers">${q.o.map((o, a) => {
+    return `<div class="opts ${it.k === "bluff" || it.short ? "two" : "wide"}" role="group" aria-label="Answers">${q.o.map((o, a) => {
       const cut = r.cut?.includes(a), cls = res ? (a === q.a ? "good" : a === s ? "bad" : "") : cut ? "cut" : "";
       return `<button class="opt ${cls}" data-do="pick" data-k="o${a}" data-a="${a}" aria-pressed="${s === a}"${res || cut ? " disabled" : ""}><span class="bub">${L[a]}</span><span>${esc(o)}</span>${res && a === q.a ? "<em>Right answer</em>" : res && a === s ? "<em>Your answer</em>" : ""}</button>`;
     }).join("")}</div>`;
@@ -616,7 +667,7 @@
         ${f ? `<div class="more">${live() ? (busy === "help" ? `<button class="link" data-do="stop">Stop</button>` : `<button class="link" data-do="help" data-id="simple">Explain it simply</button><button class="link" data-do="help" data-id="trick">Give me a memory trick</button>`) : `<a class="link" target="_blank" rel="noopener" href="${esc(claudeLink(asText(f, it.k === "choice" ? r.sel ?? -1 : -1)))}">Ask Claude why</a>`}</div>` : ""}</div>
       <button class="btn go" data-do="continue" data-k="go">Continue</button></div></div>`;
   }
-  // The battle above the question. Every task is one enemy; a unit test is one boss.
+  // The battle above the question. Every task is one enemy; a stage test is one boss.
   // A right answer brings it down. After a wrong one it gets away and comes back later.
   const fieldOf = r => `f-${r.ink || Object.keys(INK)[r.at % 4]}`;
   function battle(r, it, left) {
@@ -647,15 +698,85 @@
     const test = r.type === "test", good = r.pass && r.line.got >= .4;
     return `<div class="lesson end ${fieldOf(r)}" style="${ink(r.ink)}">
       <div class="field battle over ${r.pass ? "clear" : "lost"}${popped ? "" : " now"}${test ? " boss" : ""}" aria-hidden="true"><i class="man"></i>${r.pass ? `<i class="flag"></i>` : `<i class="foe"></i>`}</div>
-      <section class="task"><h1 tabindex="-1" class="big">${test ? (r.pass ? "Boss down" : "Boss wins") : r.node ? "Stage clear" : "Round over"}</h1>
+      <section class="task"><h1 tabindex="-1" class="big">${test ? (r.pass ? "Boss down" : "Boss wins") : r.node ? "Lesson done" : "Round over"}</h1>
         ${talkBox(good ? "happy" : "oops", `<p>${test && !r.pass ? `${r.right} of ${r.total}. You need 8 to win. ` : ""}${esc(r.line.t)}</p>`)}
-        <dl class="tiles"><div><dt>Points</dt><dd>+${r.points}</dd></div><div><dt>Right first time</dt><dd>${r.right}/${r.total}</dd></div><div><dt>Best run</dt><dd>${r.best}</dd></div></dl>
+        <dl class="tiles"><div><dt>Points</dt><dd>+${r.points}</dd></div><div><dt>Right first time</dt><dd>${r.right}/${r.total}</dd></div>${r.kind === "fix" ? `<div><dt>Mistakes fixed</dt><dd>${store.fixed}/${store.missed}</dd></div>` : `<div><dt>Best run</dt><dd>${r.best}</dd></div>`}</dl>
         <div class="race f-river field">${(([a, b]) => `<p class="verdict"><b>${a}</b> ${b}</p>`)(verdict())}${lanes(r.points)}</div>
         <section class="sheet pad${r.goalNow ? " reached" : ""}">${today()}</section>
         ${qs.length ? `<details class="sheet pad"><summary>See ${qs.length === 1 ? "the one" : `the ${qs.length}`} you missed</summary><ul class="missed">${qs.map(f => `<li><p>${esc(f.q)}</p>${statements(f)}<p><b>${esc(f.o[f.a])}</b></p><p class="soft">${esc(f.why)}</p></li>`).join("")}</ul></details>` : ""}
       </section>
       <div class="lfoot"><div class="lin"><button class="btn line" data-do="again">${test && !r.pass ? "Try again" : r.node ? "Play again" : "Another round"}</button><button class="btn go" data-do="home" data-k="go">Dashboard</button></div></div></div>`;
   }
+
+  /* ---------- how it works: a tour of five steps, and what the words mean ----------
+     The tour behaves like a round with one question in it, so the real question, clue and battle
+     are used. Nothing in it is saved. */
+  const SAMPLE = { k: "choice", short: true, q: { q: "Which article of the Constitution ended untouchability?", o: ["Article 14", "Article 17", "Article 21", "Article 32"], a: 1, why: "Article 17 ended untouchability and made it a crime to practise it." } };
+  const newTour = () => ({ step: 0, sel: null, res: null, cut: null, clue: true, i: 0, queue: [0], items: [SAMPLE], type: "lesson", ink: "river" });
+  let tour = newTour();
+  const rows = list => `<ul class="keys pics">${list.map(([icon, name, text]) => `<li><span class="pic">${Art.icon(icon)}</span><p><b>${name}</b> ${text}</p></li>`).join("")}</ul>`;
+  const TOUR = [
+    () => ["Pick your exam", "Your lessons and quizzes follow this choice. You can change it any time on Home.", picks('aria-label="Choose your exam"')],
+    () => {
+      const u = units()[0], tile = (cls, no, name, end) => `<div class="node ${cls}" aria-hidden="true"><b>${no}</b><span>${esc(name)}</span><em>${end}</em></div>`;
+      return ["Work through the stages", `A stage is one topic. Your first one is ${esc(u.name)}. It has ${u.nodes.length - 1} short lessons and ends with a boss.`, `<ul class="keys" style="${ink(u.ink)}">
+        <li>${tile("next", "1-1", u.nodes[0].name, "Start")}<p><b>Stage 1, lesson 1.</b> Red is always your next lesson. Tap it to start.</p></li>
+        <li>${tile("locked", "1-2", u.nodes[1].name, Art.icon("lock"))}<p><b>Stage 1, lesson 2.</b> The lock opens when you finish the lesson before it.</p></li>
+        <li>${tile("open", "Boss", "Stage test", "Open")}<p><b>A test of 10 questions.</b> Get 8 right and the whole stage is done. If you know the topic, you can go straight to it.</p></li></ul>`];
+    },
+    () => {
+      const t = tour, res = t.res;
+      return ["Try a question", !res ? "Tap an answer, then Check. If you're stuck, ask me for a clue. This one doesn't count."
+        : res.ok ? `<b>Right.</b> ${SAMPLE.q.why} Each right answer takes down one machine.` : `<b>Not that one.</b> ${SAMPLE.q.why} In a lesson it comes back at the end, and it stays on your list until you get it right.`,
+        `<div class="${fieldOf(t)}">${battle(t, SAMPLE, res ? 1 : 0)}</div><p class="q-text">${SAMPLE.q.q}</p>${bodyOf(SAMPLE, t)}${res ? "" : `<div class="row"><button class="btn" data-do="check" data-k="go"${t.sel === null ? " disabled" : ""}>Check</button>${t.clue ? `<button class="btn line" data-do="bindu" data-k="clue">Clue</button>` : ""}</div>`}`, res ? (res.ok ? "happy" : "oops") : "idle"];
+    },
+    () => ["Know your score", "Three numbers show how you're doing. There are no other players here, so you only compete with yourself.", rows([
+      ["star", "Points.", `Lessons, games and tests all give them. Your goal is ${store.aim} a day, about ${plural(store.aim / 10, "lesson")}.`],
+      ["fire", "Days in a row.", "It grows each day you study, and starts again if you miss one."],
+      ["tick", "Mistakes fixed.", "The one to watch. It counts questions you got wrong and later got right, so it only grows when you learn something. Aim for 8 of every 10."]])],
+    () => ["Know where things are", "These are the five tabs. When you're not sure what to do, tap me on Home.", rows([
+      ["home", "Home.", "Your next lesson, today's goal and every stage."],
+      ["practice", "Practice.", `Quick games, timed mock tests and ${PAPERS.length} official past papers.`],
+      ["dates", "Exam dates.", "When registration opens and closes, where to register, and the exam dates. Tick off the ones you've registered for."],
+      ["ask", "Ask.", `Type anything you don't understand. ${live() ? "Claude, an AI assistant, answers it." : "It opens in Claude, a free AI assistant."}`],
+      ["progress", "Progress.", "Mistakes fixed, your weak subjects and the settings."]])]
+  ];
+  function guideView() {
+    const k = tour.step, [title, text, demo, mood = "idle"] = TOUR[k](), now = current(units()), half = store.round && !store.round.phase;
+    return `<div class="tour${tour.res && k === 2 ? " answered" : ""}">
+      <div class="steps"><p>How it works, step ${k + 1} of ${TOUR.length}</p><span class="ten" aria-hidden="true">${TOUR.map((_, i) => `<i${i <= k ? ' class="on"' : ""}></i>`).join("")}</span></div>
+      <div class="says-it">${talkBox(mood, `<h1 tabindex="-1">${title}</h1><p>${text}</p>`)}</div>
+      <div class="demo">${demo}</div>
+      <div class="row nav">${k ? `<button class="btn line" data-do="tour-go" data-id="-1">Back</button>` : ""}${k + 1 < TOUR.length ? `<button class="btn" data-do="tour-go" data-k="tour-next" data-id="1">Next</button><a class="link" href="#tutor">Skip the tour</a>`
+        : `${half ? `<a class="btn" href="#lesson">Continue your lesson</a>` : now ? `<button class="btn" data-do="start" data-id="${now.n.id}">Start ${stageName(now.u, now.n).replace("Stage ", "")}</button>` : ""}<a class="link" href="#tutor">Go to Home</a><a class="link" href="#words">What the words mean</a>`}</div></div>`;
+  }
+  function tourCheck() {
+    const t = tour;
+    if (t.res || t.sel === null) return;
+    t.res = { ok: t.sel === SAMPLE.q.a }; heard = null; popped = false;
+    route(true); sound(t.res.ok ? "good" : "bad");
+    $("#heard").textContent = $(".says-it p").textContent;
+    $('[data-k="tour-next"]').focus({ preventScroll: true });
+    $(".tour .nav").scrollIntoView({ block: "nearest" }); // on a phone, the explanation is right above it
+  }
+  const WORDS = () => [
+    ["Stage", "One topic, such as Articles of the Constitution. It has a few short lessons and ends with a boss."],
+    ["1-2", "Stage 1, lesson 2."],
+    ["Boss", "The test at the end of a stage. It has 10 questions. Get 8 right and the whole stage is done, even if you skipped its lessons."],
+    ["Locked", "Finish the lesson before it first.", "lock"],
+    ["Best 80%", "Your best result on that lesson. Only your first try at each question counts."],
+    ["Catch my bluff", "Bindu tells you a few things, and some are false. You say which."],
+    ["Clue", "One hint in each lesson. There are none against a boss."],
+    ["Points", "You earn them in lessons, games and tests.", "star"],
+    ["Daily goal", `How many points you aim for each day. Yours is ${store.aim}. You can change it on Home.`],
+    ["Days in a row", "How many days running you have studied.", "fire"],
+    ["Registration", "Filling in the form on the exam's own website before its last date. This app shows the dates and lets you tick it off. It can't register you.", "dates"],
+    ["The race", "The front soldier is your points this week. The one on the bridge is your points last week, or your daily goal if you had none."],
+    ["Mistakes fixed", "Questions you got wrong and later got right, in another lesson, quiz or test. “I don't know” counts as wrong.", "tick"],
+    ["Bindu", "The tiger who teaches you. Tap Bindu on Home for what to do next, or in a lesson for a clue."]
+  ];
+  const wordsView = () => `<section class="stack"><h1 tabindex="-1">What the words mean</h1><dl class="words-list">${WORDS().map(([w, t, icon]) => `<div><dt>${icon ? Art.icon(icon) : ""}${w}</dt><dd>${t}</dd></div>`).join("")}</dl>
+      <div class="row"><a class="btn" href="#tutor">Go to Home</a><a class="btn line" href="#guide">How it works</a></div></section>`;
 
   /* ---------- practice ---------- */
   function practiceView() {
@@ -739,18 +860,22 @@
     const settings = `<section class="sheet pad"><h2>Settings</h2><div class="sets">${examPick()}${pickOne("Daily goal", "aim", PLANS.map(([n, t]) => [n, t]), store.aim)}
         ${pickOne("Bindu's style", "style", Object.entries(Bindu.STYLES).map(([k, v]) => [k, v.name]), store.style)}${pickOne("Claude answers in", "lang", Object.entries(LANGS).map(([k, v]) => [k, v[0]]), store.lang)}
         ${pickOne("Look", "look", [["", "Same as my device"], ["light", "Light"], ["dark", "Dark"]], store.look)}${pickOne("Sounds", "sound", [[true, "On"], [false, "Off"]], store.sound ?? !!window.PHONE)}</div></section>`;
-    return `<section class="stack"><h1 tabindex="-1">${done ? `${plural(done, "question")} answered so far` : "Your progress"}</h1><p style="max-width:60ch">${filled} of ${list.length} lessons done on your path. ${tests.length ? `${plural(tests.length, "test")} finished. ` : ""}${low ? `Your weakest subject is ${esc(weak[0])}, at ${Math.round(100 * weak[1][0] / weak[1][1])}%.` : weak ? "Every subject you have tried is at 80% or better." : "Answer a few more questions to see your weak subjects."}</p></section>
+    const m = mistakesFixed(store), wait = store.mistakes.length;
+    return `<section class="sheet pad metric"><div><h1 tabindex="-1">Mistakes fixed: ${m.missed ? `${m.fixed} of ${m.missed}` : "none yet"}</h1>
+          <p>${m.missed ? "These are questions you got wrong and later got right. Points go up each time you play, but this only goes up when you learn something, so it's the number to watch." : "When you get a question wrong, it is saved here. Get it right later and it counts as fixed. This is the number to watch, because it only grows when you learn something."}</p></div>
+        <div>${ten(m.share)}<p><b>${!m.missed ? "Aim for 8 of every 10." : m.need ? `${m.need} more to reach 8 of every 10.` : "You're at 8 of every 10 or better."}</b></p>${wait ? `<button class="btn" data-do="mistakes">Fix ${wait > 1 ? `my ${plural(wait, "wrong answer")}` : "my wrong answer"}</button>` : ""}</div></section>
+      <section class="stack"><p style="max-width:60ch">${done ? `${plural(done, "question")} answered so far. ` : ""}${filled} of ${list.length} lessons done on your path. ${tests.length ? `${plural(tests.length, "test")} finished. ` : ""}${low ? `Your weakest subject is ${esc(weak[0])}, at ${Math.round(100 * weak[1][0] / weak[1][1])}%.` : weak ? "Every subject you have tried is at 80% or better." : "Answer a few more questions to see your weak subjects."}</p></section>
       <div class="pairup"><section class="sheet pad"><h2>Today</h2>${today()}</section>${settings}</div>
-      ${weak ? aside(low ? "think" : "happy", low ? `Let's work on ${esc(weak[0])} together.` : "Even your weakest subject looks good. Shall we keep it that way?", `<button class="btn" data-do="topic" data-id="${esc(topicOf(weak[0]))}">Ten questions on ${esc(topicOf(weak[0]))}</button>${store.mistakes.length ? `<button class="btn line" data-do="mistakes">Fix my ${store.mistakes.length > 1 ? plural(store.mistakes.length, "wrong answer") : "wrong answer"}</button>` : ""}`) : ""}
+      ${weak ? aside(low ? "think" : "happy", low ? `Let's work on ${esc(weak[0])} together.` : "Even your weakest subject looks good. Shall we keep it that way?", `<button class="btn" data-do="topic" data-id="${esc(topicOf(weak[0]))}">Ten questions on ${esc(topicOf(weak[0]))}</button>`) : ""}
       ${Object.keys(by).length ? `<section><h2 style="margin-bottom:10px">By subject, weakest first</h2>${subjects(by)}</section>` : ""}
       ${store.attempts.length ? `<section><h2 style="margin-bottom:6px">Lessons, games and tests</h2><table class="table"><thead><tr><th>Date</th><th>What you did</th><th class="num">Marks</th></tr></thead><tbody>${store.attempts.slice(0, 30).map(a => `<tr><td>${new Date(a.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</td><td>${esc(a.name)}<br><span class="soft small">${a.right} right, ${a.wrong} wrong, ${a.blank} blank</span></td><td class="num">${num(a.marks)} / ${num(a.max)}</td></tr>`).join("")}</tbody></table></section>
       <section><button class="link" data-do="reset">Delete all my results</button></section>` : ""}`;
   }
 
   /* ---------- pages ---------- */
-  const PAGES = { tutor: homeView, lesson: lessonView, practice: practiceView, ask: askView, dates: datesView, papers: papersView, mocks: mocksView, progress: progressView, test: testView, result: resultView };
-  const TITLES = { dates: "Dates", papers: "Past papers", mocks: "Mock tests", practice: "Practice", ask: "Ask Bindu", lesson: "Lesson", progress: "Progress", test: "Test", result: "Result" };
-  const TAB = { lesson: "tutor", mocks: "practice", papers: "practice", test: "practice", result: "practice" };
+  const PAGES = { tutor: homeView, lesson: lessonView, practice: practiceView, ask: askView, dates: datesView, papers: papersView, mocks: mocksView, progress: progressView, test: testView, result: resultView, guide: guideView, words: wordsView };
+  const TITLES = { dates: "Exam dates and registration", papers: "Past papers", mocks: "Mock tests", practice: "Practice", ask: "Ask Bindu", lesson: "Lesson", progress: "Progress", test: "Test", result: "Result", guide: "How it works", words: "What the words mean" };
+  const TAB = { lesson: "tutor", mocks: "practice", papers: "practice", test: "practice", result: "practice", guide: "tutor", words: "tutor" };
   let page = "";
   function strip() {
     const r = store.run, el = $("#running"), test = running() && !r.waiting && page !== "test", half = store.round && !store.round.phase && page !== "lesson" && page !== "tutor"; // the dashboard has its own Continue button
@@ -764,7 +889,7 @@
     const h = location.hash.slice(1), to = PAGES[h] && (started || h !== "lesson") ? h : "tutor", stay = same === true || to === page;
     if (to === "lesson" && !store.round) return home();
     const k = document.activeElement?.dataset?.k, field = document.activeElement?.name, y = scrollY;
-    if (to !== page) { notice = ""; problem = ""; popped = false; openNode = ""; heard = null; Bindu.quiet(); }
+    if (to !== page) { notice = ""; problem = ""; popped = false; openNode = ""; heard = null; tour = newTour(); Bindu.quiet(); }
     if (to !== "lesson" && store.round?.phase) { store.round = null; save(); }
     page = to;
     const wide = to === "lesson" || to === "tutor";
@@ -797,7 +922,7 @@
   const DO = {
     skip: (el, e) => { e.preventDefault(); view.focus(); },
     group: el => { const id = el.dataset.id; store.groups = store.groups.includes(id) ? store.groups.filter(g => g !== id) : [...store.groups, id]; save(); route(true); },
-    applied: el => { const id = el.dataset.id; if (store.applied[id]) delete store.applied[id]; else store.applied[id] = true; save(); route(true); },
+    registered: el => { const id = el.dataset.id; if (store.registered[id]) delete store.registered[id]; else store.registered[id] = true; save(); route(true); },
     "remove-own": el => { store.own = store.own.filter(o => o.id !== el.dataset.id); save(); route(true); },
     paper: el => startPaper(PAPERS.find(p => p.id === el.dataset.id)),
     mock: el => startMock(MOCKS.find(m => m.id === el.dataset.id), el.dataset.size),
@@ -810,7 +935,9 @@
     "fix-last": () => { const r = store.last; play("fix", { qs: r.qs.filter((q, i) => r.score.each[i] === "wrong") }); },
     play: el => play(el.dataset.id),
     again: () => { const r = store.round; if (r.node) return play("node", { id: r.node }); play(r.kind === "fix" && !store.mistakes.length ? "quiz" : r.kind, { topic: r.topic, n: r.items.length }); },
-    pick: el => { const r = store.round; if (r.res) return; r.sel = +el.dataset.a; save(); route(true); },
+    "hide-about": () => { store.about = false; save(); route(true); $("h1", view).focus({ preventScroll: true }); },
+    "tour-go": el => { tour.step += +el.dataset.id; heard = null; popped = false; route(true); scrollTo(0, 0); $("h1", view).focus({ preventScroll: true }); },
+    pick: el => { const r = page === "guide" ? tour : store.round; if (r.res) return; r.sel = +el.dataset.a; save(); route(true); },
     place: el => { const r = store.round, k = +el.dataset.id, s = r.sel || []; r.sel = s.includes(k) ? s.filter(x => x !== k) : [...s, k]; save(); route(true); },
     pair: el => {
       const r = store.round, it = task(r), m = r.sel ||= { done: [], miss: [] }, side = el.dataset.side, other = side === "l" ? "r" : "l", id = +el.dataset.id;
@@ -822,7 +949,7 @@
       }
       save(); route(true);
     },
-    check: () => check(),
+    check: () => (page === "guide" ? tourCheck() : check()),
     "skip-task": () => check(true),
     continue: carryOn,
     leave: () => { const r = store.round; if (Object.keys(r.first).length) sure("Leave now? You will have to start this one again.", "Leave", home); else home(); },
@@ -832,6 +959,7 @@
       if (el.matches(".com")) pokes.push(at);
       if (pokes.length > 3) { pokes = []; return reply("flat", sayNew(style().poke)); }
       if (r) return tapInLesson(r);
+      if (page === "guide" && tour.step === 2 && !tour.res && tour.clue) return giveClue(tour, SAMPLE);
       if (page === "tutor") { const list = orders(), [b, text, act] = list[step++ % list.length]; return reply(points() >= store.aim && text.startsWith("Anything") ? "happy" : "idle", text, { b, act }); }
       if (page === "ask") { const idea = sayNew(IDEAS); return reply("think", idea, { b: "Try asking:", idea }); }
       reply("idle", sayNew(style().hey));
@@ -841,7 +969,7 @@
     "snap-say": el => {
       const q = heard?.snap, S = style(); if (!q) return;
       const ok = +el.dataset.id === q.a;
-      snaps = ok ? snaps + 1 : 0; remember(q.full, ok); save();
+      snaps = ok ? snaps + 1 : 0; if (!ok) remember(q.full, false); save();
       reply(ok ? "happy" : "oops", q.a ? q.why : ok && snaps > 2 ? S.run(snaps) : "", { b: ok ? (q.a ? S.caught : S.trust) : (q.a ? S.fooled : S.doubt), told: true });
     },
     help: el => help(el.dataset.id),
@@ -864,7 +992,7 @@
     search: () => ask($("#q").value, { search: true }),
     stop: () => stopper?.abort(),
     "clear-chat": () => { store.chat = []; problem = ""; popped = false; save(); route(true); scrollTo(0, 0); },
-    reset: () => sure("Delete your path, points, results and saved wrong answers from this browser? This cannot be undone.", "Delete them", () => { Object.assign(store, { attempts: [], mistakes: [], last: null, round: null, streak: null, path: {}, days: {} }); allUnits = false; save(); route(true); })
+    reset: () => sure("Delete your path, points, results and saved wrong answers from this browser? This cannot be undone.", "Delete them", () => { Object.assign(store, { attempts: [], mistakes: [], last: null, round: null, streak: null, path: {}, days: {}, missed: 0, fixed: 0 }); allUnits = false; save(); route(true); })
   };
   const toTop = () => { const b = $(".bar"); if (b && scrollY > b.offsetTop) scrollTo(0, view.offsetTop); };
   document.addEventListener("click", e => { const el = e.target.closest("[data-do]"); if (el && !el.disabled) DO[el.dataset.do]?.(el, e); });

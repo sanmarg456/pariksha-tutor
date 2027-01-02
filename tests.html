@@ -156,6 +156,14 @@ test("Dates are real, in the right order, and every one has a source", () => {
   for (const d of DATES.filter(x => x.kind === "close")) { const o = DATES.find(x => x.kind === "open" && x.exam === d.exam); must(!o || o.date < d.date, d.id); }
   return `${DATES.length} dates`;
 });
+test("Registration: every opening date has a last date, and every missing date says what it waits for", () => {
+  let n = 0;
+  for (const d of DATES.filter(x => x.kind === "open")) { must(DATES.filter(x => x.kind === "close" && x.exam === d.exam && x.g === d.g).length === 1, d.exam + ": not one last date"); n++; }
+  must(DATES.filter(x => x.kind === "close").length === n, "a last date without an opening date");
+  for (const w of WAITING) must(["open", "exam"].includes(w.kind) && GROUPS.some(g => g.id === w.g) && /^https:/.test(w.link) && w.site, w.exam);
+  for (const k of Object.keys(REGISTER)) must(Path.GOALS[k] && REGISTER[k].url === `https://${/ibps/.test(REGISTER[k].url) ? "www." : ""}${REGISTER[k].site}/`, k);
+  return `${n} exams`;
+});
 test("Bluffs: every true one is a real fact, and every false one is not", () => {
   const facts = new Set(), say = (t, k, v) => (t.claim || t.why)(k, v); let lies = 0;
   for (const t of TABLES) for (const [k, v] of t.rows) facts.add(say(t, k, v));
@@ -227,7 +235,7 @@ test("Bindu's clues are true, and never strike out the right answer", () => {
   must(Object.values(many).every(x => x > 100), JSON.stringify(many));
   return JSON.stringify(many).replace(/["{}]/g, "").replace(/,/g, ", ");
 });
-test("The path: every unit test has ten different questions", () => {
+test("The path: every stage test has ten different questions", () => {
   for (let i = 0; i < 80; i++) for (const { n } of NODES) if (n.type === "test") { const it = n.build(); must(it.length === 10 && new Set(it.map(x => textOf(x.q))).size === 10, `${n.id}: ${it.length}`); it.forEach(x => shape(x.q, n.id)); }
 });
 test("The path: a bluffing game has three true and three false, only on facts from the two lessons before it", () => {
@@ -236,6 +244,26 @@ test("The path: a bluffing game has three true and three false, only on facts fr
 test("One extra question on a weak subject, and none for a subject the app does not know", () => {
   for (const s of ["Polity", "Economy", "Maths", "English", "Assam"]) shape(Make.one(s), s);
   must(Make.one("Monsoon") === null, "should be null");
+});
+test("Mistakes fixed: counts a wrong answer once, and counts it as fixed when it is later right", () => {
+  const b = { mistakes: [], missed: 0, fixed: 0 }, q = (n, st) => ({ q: "Q" + n, st }), is = (missed, fixed, wait, why) => must(b.missed === missed && b.fixed === fixed && b.mistakes.length === wait, `${why}: ${JSON.stringify([b.missed, b.fixed, b.mistakes.length])}`);
+  markMistake(b, q(1), true); is(0, 0, 0, "right first time is not a mistake");
+  markMistake(b, q(1), false); markMistake(b, q(1), false); is(1, 0, 1, "the same mistake twice while it waits");
+  markMistake(b, q(2, ["a"]), false); markMistake(b, q(2, ["b"]), true); is(2, 0, 2, "same words, other statements");
+  markMistake(b, q(1), true); markMistake(b, q(1), true); is(2, 1, 1, "fixed once");
+  markMistake(b, q(1), false); is(3, 1, 2, "forgotten again");
+});
+test("Mistakes fixed: always adds up, and never goes over the number missed", () => {
+  for (let i = 0; i < 200; i++) {
+    const b = { mistakes: [], missed: 0, fixed: 0 };
+    for (let k = 0; k < 90; k++) { markMistake(b, { q: "Q" + Math.floor(Math.random() * 30) }, Math.random() < .5); must(b.missed === b.fixed + b.mistakes.length, "does not add up"); }
+  }
+  const b = { mistakes: [], missed: 0, fixed: 0 };
+  for (let k = 0; k < 130; k++) markMistake(b, { q: "Q" + k }, false);
+  must(b.mistakes.length === 100 && b.missed === 130 && b.fixed === 0, "the list keeps 100, the count keeps all");
+});
+test("Mistakes fixed: the target is 8 of every 10", () => {
+  for (const [missed, fixed, need, share] of [[0, 0, 0, 0], [1, 0, 1, 0], [5, 3, 1, .6], [5, 4, 0, .8], [6, 4, 1, 4 / 6], [10, 8, 0, .8], [10, 10, 0, 1], [35, 20, 8, 20 / 35]]) { const m = mistakesFixed({ missed, fixed }); must(m.need === need && Math.abs(m.share - share) < 1e-9, JSON.stringify(m)); }
 });
 test("The tutor's question reader takes good questions and drops bad ones", () => {
   const good = { q: "Q", o: ["a", "b", "c", "d"], a: 1, why: "w" };

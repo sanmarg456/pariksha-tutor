@@ -1,15 +1,45 @@
 # Pariksha tutor
 
-A tutor for Indian government exams: UPSC Civil Services, SSC CGL and CHSL, bank exams (IBPS, SBI), APSC and ADRE. It looks and plays like a retro run-and-gun video game. The tutor is Bindu, a tiger who commands the mission over the radio. The name means "dot", the mark on the forehead.
+**What it is.** A practice app for Indian government exams that looks and plays like a retro run-and-gun video game.
+
+**Who it is for.** Anyone preparing for UPSC Civil Services, SSC CGL and CHSL, bank exams (IBPS, SBI), APSC or ADRE.
+
+**The problem.** Reading for months is dull, and it is easy to forget things without noticing. Here, short lessons test you as you go and save your wrong answers until you get them right. It also tracks exam dates and registration.
+
+The tutor is Bindu, a tiger who commands the mission over the radio. The name means "dot", the mark on the forehead.
 
 **Try it:** https://sanmargborkakoti.netlify.app/tutor/
 
 It runs in the browser, needs no account and no install, and saves your work on your own device.
 
+## How to use it
+
+1. **Pick your exam.** The lessons and quizzes follow it.
+2. **Work through the stages.** A stage is one topic. 1-2 means stage 1, lesson 2. Each stage ends with a boss, which is a test of 10 questions: get 8 right and the whole stage is done.
+3. **Answer.** Tap an answer, then Check. One clue per lesson. A wrong answer comes back at the end.
+4. **Fix your mistakes.** Progress shows what is still waiting.
+5. **Look around.** Practice has games, mock tests and past papers. Exam dates shows when to register, where, and when the exams are. Ask takes any question.
+
+The app has the same five steps as a tour, with a question to try, under "How it works" on Home. "What the words mean" explains every label.
+
+## The success metric: mistakes fixed
+
+Of the questions a student gets wrong, how many do they later get right? The target is 8 of every 10, the same bar as beating a boss.
+
+Points, streaks and time spent can all go up while someone learns nothing. This number goes up only when a student gets right something they used to get wrong, which is the problem the app is for.
+
+What counts:
+
+- A question is missed when the first try at it is wrong, or "I don't know".
+- It is fixed when the first try at it is right in a later lesson, quiz or test.
+- A second try in the same lesson does not count. Neither does a right "true or false", because that is half luck.
+
+The app keeps the count on the student's own device and shows it on the Progress page. Nothing is sent anywhere, so there are no results across students to report.
+
 ## What it does
 
 - **A dashboard first.** The app always opens on the dashboard: the next stage, your exam, today's goal and the race. It never starts in the middle of a lesson. A lesson you left half done waits behind a Continue button.
-- **Stages of short lessons.** Each lesson is a mission of 5 to 9 tasks: read the facts or one worked example, then pick, type, match pairs, put events in order, or spot Bindu's bluff. Every task is an enemy machine. A right answer brings it down. After a wrong one it gets away and comes back at the end. Every answer is explained at once. The unit test is a boss: get 8 of 10 right and the whole stage is clear, even without its lessons.
+- **Stages of short lessons.** Each lesson is a mission of 5 to 9 tasks: read the facts or one worked example, then pick, type, match pairs, put events in order, or spot Bindu's bluff. Every task is an enemy machine. A right answer brings it down. After a wrong one it gets away and comes back at the end. Every answer is explained at once. The test at the end is a boss: get 8 of 10 right and the whole stage is done, even without its lessons.
 - **A daily goal and a streak.** Lessons, games and tests give points. The app shows today's goal, the week and the days in a row.
 - **A weekly race against yourself.** Your soldier races last week's you, using your own points up to the same weekday. If you had no points last week, the rival runs at the pace of your daily goal. There are no other players and no made-up ones.
 - **Light and dark modes.** The app follows your device until you tap the sun or moon button. Progress > Settings has the same choice.
@@ -21,10 +51,11 @@ It runs in the browser, needs no account and no install, and saves your work on 
   - *Teach me something:* read three facts, then answer from memory. For maths and reasoning, see one worked example, then try three like it.
   - *Ask anything:* on claude.ai the page asks Claude directly, using the visitor's own Claude account. It can explain an answer, give a memory trick, plan your study or write a new quiz, in English, Hindi or Assamese. On any other host, the question opens in Claude in a new tab.
   - Bindu can be a commander, kind, strict or a cricket commentator. The games are not AI: they use the app's own questions and work without an account.
-- **Dates.** Form and exam dates with days left, a source link for each one, and a button to add it to Google Calendar. Dates from an official calendar are marked "Official". Exams with no date yet are listed as not announced, never guessed. You can add your own dates.
+- **Registration.** For each exam: when registration opens, the last date, the official website to do it on, and a tick for "I have registered". It changes by itself from "Opens in 11 days" to "Open now" to "Registration closed". The chosen exam's registration is also on the dashboard. The app cannot register anyone.
+- **Exam dates.** Exam dates with days left, a source link for each one, and a button to add it to Google Calendar. Dates from an official calendar are marked "Official". Exams with no date yet are listed as not announced, never guessed. You can add your own dates.
 - **Past papers.** 16 papers from four years: UPSC Civil Services Prelims 2023 to 2026 and APSC CCE Prelims 2022 to 2025. The paper opens on the commission's own website. You fill an answer sheet in the app, and it is marked with the official key, negative marks included.
 - **Mock tests.** Six timed tests in the pattern of SSC Tier 1, bank Prelims, UPSC General Studies, CSAT, APSC and ADRE, plus practice by topic.
-- **Progress.** Marks, weak subjects, and a retry list of the questions you got wrong.
+- **Progress.** Mistakes fixed, marks, weak subjects, and a retry list of the questions you got wrong.
 
 ## Where the design comes from
 
@@ -51,6 +82,7 @@ Three things were left out on purpose. There are no lives, even though it looks 
 - **The path.** The tests build every lesson 60 times and check that each task can be done, that a lesson only asks what it has just taught, and that every fact in the app is in some lesson.
 - **Clues.** The tests take a clue for every task in every lesson, 40 times over, and check that it is true and never strikes out the right answer.
 - **Scoring.** The tests cover one-third and one-fourth cuts, dropped questions and grace marks.
+- **Mistakes fixed.** The tests check that a mistake is counted once, that the numbers always add up, and the target of 8 in 10.
 
 This caught a real fault: some seating puzzles never named the fifth person.
 
@@ -72,8 +104,8 @@ python tools/check_keys.py
 | `tutor.js` | Talking to Claude |
 | `generate.js` | Building questions and mock tests |
 | `path.js` | The stages, the lessons and their tasks |
-| `score.js` | Marking |
-| `data/exams.js` | Dates, with sources |
+| `score.js` | Marking, and the count of mistakes fixed |
+| `data/exams.js` | Dates, with sources, and where to register |
 | `data/papers.js`, `data/keys.js` | Links to official papers, and their keys |
 | `data/questions.js` | The written questions |
 | `tests.html`, `tools/check_keys.py` | The checks |

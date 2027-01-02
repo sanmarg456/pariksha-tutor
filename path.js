@@ -131,7 +131,7 @@ const Path = (() => {
     // The bluffing game uses only the facts of the two lessons before it.
     const known = lessons.slice(0, 2).flatMap(l => (l.t && !l.t.noBluff ? l.rows.map(r => [l.t, r]) : []));
     if (known.length >= 6) nodes.splice(2, 0, { id: `${id}-bluff`, type: "bluff", name: "Catch my bluff", build: () => { const honest = shuffle([true, true, true, false, false, false]); return shuffle(known).slice(0, 6).map(([t, r], i) => ({ k: "bluff", q: Make.bluff(t, r, honest[i]) })); } });
-    nodes.push({ id: `${id}-test`, type: "test", name: "Unit test", build: () => test(lessons) });
+    nodes.push({ id: `${id}-test`, type: "test", name: "Stage test", build: () => test(lessons) });
     return [id, { id, s, name, ink: INK[s], nodes }];
   }));
   const forGoal = goal => GOALS[goal].split(" ").map(id => UNITS[id]);
